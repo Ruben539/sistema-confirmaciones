@@ -293,6 +293,23 @@ class Event extends Model
         return true;
     }
 
+    public function inactiveReason(): string
+    {
+        if (!$this->is_enabled) {
+            return 'Este evento ha sido deshabilitado por el administrador.';
+        }
+
+        if ($this->status && $this->status !== 'active') {
+            return 'Este evento ya ha finalizado o está inactivo.';
+        }
+
+        if ($this->event_date && \Carbon\Carbon::parse($this->event_date)->endOfDay()->isPast()) {
+            return 'La fecha de este evento ya ha transcurrido.';
+        }
+
+        return 'Este evento no está activo.';
+    }
+
     public function planner()
     {
         return $this->belongsTo(User::class, 'user_id');

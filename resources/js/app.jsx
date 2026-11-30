@@ -42,6 +42,8 @@ function Dashboard({ user, onLogout }) {
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const isHostess = user?.role === 'hostess';
+    const isEventActive = activeEvent ? (activeEvent.is_active !== false) : true;
+    const isEventView = ['dashboard', 'guests', 'tables', 'timing', 'invitation', 'ai-list', 'whatsapp', 'messages'].includes(activeTab);
     // Confirmation chatbot on? While it's off only the "WhatsApp" module sends (manual messages)
     const botOn = user?.whatsapp_automation === true;
     // Anfitriona: her only screen is the guest list of her assigned events
@@ -588,6 +590,19 @@ function Dashboard({ user, onLogout }) {
                         </div>
                     )}
 
+                    {/* Read-only notice for finished / inactive events */}
+                    {activeEvent && !isEventActive && isEventView && (
+                        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200 text-xs flex items-center gap-3 shadow-sm">
+                            <span className="text-base shrink-0">🔒</span>
+                            <div>
+                                <div className="font-black">Evento finalizado o inactivo (modo solo lectura)</div>
+                                <div className="opacity-90">
+                                    Podés consultar el historial y exportar reportes, pero los envíos de WhatsApp, la carga de invitados y las modificaciones están deshabilitados.
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Active View based on activeTab */}
                     {activeTab === 'app' ? (
                         <AppReleases user={user} showToast={showToast} onReleasesChanged={loadAppUpdate} />
@@ -689,7 +704,7 @@ function Dashboard({ user, onLogout }) {
 
                                 <GuestList
                                     guests={guests}
-                                    readOnly={isHostess}
+                                    readOnly={isHostess || !isEventActive}
                                     eventTitle={activeEvent?.couple_names || activeEvent?.title}
                                     onOpenAddModal={() => { setEditingGuest(null); setIsAddModalOpen(true); }}
                                     onOpenExcelModal={() => setActiveTab('ai-list')}
@@ -774,7 +789,7 @@ function Dashboard({ user, onLogout }) {
                             ) : (
                                 <>
                                     {/* Hero Banner for Empty State */}
-                                    {guests.length === 0 && (
+                                    {guests.length === 0 && isEventActive && (
                                         <div className="p-8 rounded-3xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
                                             <div className="space-y-2 max-w-xl z-10">
                                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-md">
@@ -804,6 +819,8 @@ function Dashboard({ user, onLogout }) {
                                     {/* Guest List Component */}
                                     <GuestList
                                         guests={guests}
+                                        readOnly={isHostess || !isEventActive}
+                                        eventTitle={activeEvent?.couple_names || activeEvent?.title}
                                         onOpenAddModal={() => { setEditingGuest(null); setIsAddModalOpen(true); }}
                                         onOpenExcelModal={() => setActiveTab('ai-list')}
                                         onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)}

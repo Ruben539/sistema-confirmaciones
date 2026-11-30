@@ -82,6 +82,12 @@ class RsvpController extends Controller
         $guest = Guest::with('event')->where('token', $token)->firstOrFail();
         $event = $guest->event;
 
+        if ($event && !$event->isActive()) {
+            return response()->json([
+                'message' => "{$event->inactiveReason()} Ya no se reciben confirmaciones para este evento."
+            ], 422);
+        }
+
         if ($event && ($deadlineDate = $event->rsvpDeadline())) {
             if (now()->greaterThan($deadlineDate)) {
                 $formattedDeadline = $deadlineDate->format('d/m/Y');
@@ -149,12 +155,15 @@ class RsvpController extends Controller
 
     private function sendWhatsAppQrPass(Guest $guest)
     {
-        // Automatic WhatsApp off: the pass isn't sent by itself (it can be sent by hand from the panel)
+        // Automatic WhatsApp off or event finished/inactive: never send a pass
         if (!\App\Services\WhatsAppGateway::automationEnabled()) {
             return ;
         }
+        $event = $guest->event;
+        if (!$event || !$event->isActive()) {
+            return ;
+        }
         try {
-            $event = $guest->event;
             $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=" . urlencode($guest->token);
             $message = GuestMessages::passMessage($guest, $event, false);
 
@@ -424,10 +433,10 @@ class RsvpController extends Controller
             return response()->json(['processed' => false, 'reason' => 'Guest not found']);
         }
 
-        // Transcribe Baileys voice notes with OpenAI Whisper (only for known guests)
+        // Transcribe Baileys voice notes with OpenAI Whisper (only for known guests of active events)
         $displayMessage = trim((string) $request->input('display_message', ''));
         $audioBase64 = (string) $request->input('audio_base64', '');
-        if ($audioBase64 !== '' && OpenAiWhatsAppService::audioTranscriptionEnabled()) {
+        if ($audioBase64 !== '' && OpenAiWhatsAppService::audioTranscriptionEnabled() && (!$guest->event || $guest->event->isActive())) {
             $binary = base64_decode($audioBase64, true);
             if ($binary !== false && strlen($binary) > 0 && strlen($binary) <= 5 * 1024 * 1024) {
                 $audioMime = (string) $request->input('audio_mime', 'audio/ogg');
@@ -625,11 +634,18 @@ class RsvpController extends Controller
             }
         }
 
-        if ($event && !$event->is_enabled) {
+        if ($event && !$event->isActive()) {
+            if (!$event->is_enabled) {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Event is disabled',
+                    'reply' => GuestMessages::eventPaused($guest),
+                ]);
+            }
             return response()->json([
-                'processed' => false,
-                'reason' => 'Event is disabled',
-                'reply' => GuestMessages::eventPaused($guest)
+                'processed' => true,
+                'reason' => 'Event has ended or is inactive',
+                'reply' => GuestMessages::eventPassed($guest, $event),
             ]);
         }
 
@@ -653,24 +669,6 @@ class RsvpController extends Controller
         // A guest with pending status is always awaiting attendance, even if state was completed earlier
         if ($guest->status === 'pending') {
             $currentState = 'awaiting_attendance';
-        }
-
-        // 1. Escenario: Si la fecha del evento ya pasó
-        if ($event && $event->event_date) {
-            try {
-                $eventDate = \Carbon\Carbon::parse($event->event_date)->endOfDay();
-                if (now()->greaterThan($eventDate)) {
-                    $formattedDate = \Carbon\Carbon::parse($event->event_date)->format('d/m/Y');
-                    $reply = GuestMessages::eventPassed($guest, $event);
-                    return response()->json([
-                        'processed' => true,
-                        'reason' => 'Event date has passed',
-                        'reply' => $reply
-                    ]);
-                }
-            } catch (\Exception $e) {
-                // Ignore date parsing error
-            }
         }
 
         // Pure emojis / punctuation without letters or numbers (e.g. "🙌", "👍", "...")
@@ -1336,26 +1334,19 @@ class RsvpController extends Controller
             }
         }
 
-        if ($event && !$event->is_enabled) {
-            return response()->json([
-                'processed' => false,
-                'reason' => 'Event is disabled',
-                'reply' => GuestMessages::eventPaused($guest),
-            ]);
-        }
-
-        if ($event && $event->event_date) {
-            try {
-                if (now()->greaterThan(\Carbon\Carbon::parse($event->event_date)->endOfDay())) {
-                    return response()->json([
-                        'processed' => true,
-                        'reason' => 'Event date has passed',
-                        'reply' => GuestMessages::eventPassed($guest, $event),
-                    ]);
-                }
-            } catch (\Throwable $e) {
-                // Ignore date parsing error
+        if ($event && !$event->isActive()) {
+            if (!$event->is_enabled) {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Event is disabled',
+                    'reply' => GuestMessages::eventPaused($guest),
+                ]);
             }
+            return response()->json([
+                'processed' => true,
+                'reason' => 'Event has ended or is inactive',
+                'reply' => GuestMessages::eventPassed($guest, $event),
+            ]);
         }
 
         // Avoid spamming if a guest sends several photos or stickers in a row
@@ -1462,7 +1453,7 @@ class RsvpController extends Controller
         $cleanPhone = strlen($rawDigits) >= 9 ? substr($rawDigits, -9) : $rawDigits;
         $last8 = strlen($rawDigits) >= 8 ? substr($rawDigits, -8) : $rawDigits;
 
-        return Guest::with('event')
+        $candidates = Guest::with('event')
             ->where(function ($q) use ($rawDigits, $cleanPhone, $last8) {
                 $q->where('phone', 'LIKE', "%{$cleanPhone}%")
                   ->orWhere('phone', 'LIKE', "%{$last8}%")
@@ -1472,7 +1463,12 @@ class RsvpController extends Controller
                   ->orWhere('alt_phones', 'LIKE', "%{$cleanPhone}%");
             })
             ->orderBy('created_at', 'desc')
-            ->first();
+            ->limit(10)
+            ->get();
+
+        // Always prefer an active event over an already finished/archived one
+        return $candidates->first(fn (Guest $g) => $g->event && $g->event->isActive())
+            ?? $candidates->first();
     }
 
     /**

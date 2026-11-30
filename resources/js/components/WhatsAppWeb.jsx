@@ -55,6 +55,7 @@ function Avatar({ name, size = 40 }) {
  * number each guest talks to.
  */
 export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
+    const isEventActive = event ? (event.is_active !== false) : true;
     const [chats, setChats] = useState([]);
     const [search, setSearch] = useState('');
     const [newChat, setNewChat] = useState(false);
@@ -124,7 +125,7 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
     const send = async (e) => {
         e?.preventDefault();
         const text = draft.trim();
-        if (!text || !openId || sending) return;
+        if (!isEventActive || !text || !openId || sending) return;
         setSending(true);
         const { ok, json } = await apiFetch(`/api/guests/${openId}/conversation`, {
             method: 'POST',
@@ -140,7 +141,7 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
         }
     };
 
-    const canEdit = (m) => m.direction === 'out' && m.author === 'planner' && m.wa_id && m.channel !== 'cloud'
+    const canEdit = (m) => isEventActive && m.direction === 'out' && m.author === 'planner' && m.wa_id && m.channel !== 'cloud'
         && Date.now() - new Date(m.created_at).getTime() < 15 * 60 * 1000;
 
     const saveEdit = async () => {
@@ -360,25 +361,31 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
                             <div ref={bottomRef} />
                         </div>
 
-                        <form onSubmit={send} className="px-3 py-2.5 flex items-end gap-2 bg-[#f0f2f5] dark:bg-[#202c33]">
-                            <textarea
-                                rows={1}
-                                value={draft}
-                                onChange={(e) => setDraft(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) send(e); }}
-                                maxLength={2000}
-                                placeholder={openGuest.phone ? 'Escribí un mensaje' : 'Este invitado no tiene teléfono'}
-                                disabled={!openGuest.phone}
-                                className="flex-1 resize-none max-h-32 rounded-lg bg-white dark:bg-[#2a3942] text-[15px] text-zinc-900 dark:text-[#e9edef] placeholder:text-zinc-500 px-3 py-2.5 outline-none"
-                            />
-                            <button
-                                disabled={sending || !draft.trim() || !openGuest.phone}
-                                className="w-11 h-11 rounded-full bg-[#00a884] hover:bg-[#008f72] text-white flex items-center justify-center disabled:opacity-40 shrink-0"
-                                title="Enviar"
-                            >
-                                <Send className="w-5 h-5" />
-                            </button>
-                        </form>
+                        {isEventActive ? (
+                            <form onSubmit={send} className="px-3 py-2.5 flex items-end gap-2 bg-[#f0f2f5] dark:bg-[#202c33]">
+                                <textarea
+                                    rows={1}
+                                    value={draft}
+                                    onChange={(e) => setDraft(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) send(e); }}
+                                    maxLength={2000}
+                                    placeholder={openGuest.phone ? 'Escribí un mensaje' : 'Este invitado no tiene teléfono'}
+                                    disabled={!openGuest.phone}
+                                    className="flex-1 resize-none max-h-32 rounded-lg bg-white dark:bg-[#2a3942] text-[15px] text-zinc-900 dark:text-[#e9edef] placeholder:text-zinc-500 px-3 py-2.5 outline-none"
+                                />
+                                <button
+                                    disabled={sending || !draft.trim() || !openGuest.phone}
+                                    className="w-11 h-11 rounded-full bg-[#00a884] hover:bg-[#008f72] text-white flex items-center justify-center disabled:opacity-40 shrink-0"
+                                    title="Enviar"
+                                >
+                                    <Send className="w-5 h-5" />
+                                </button>
+                            </form>
+                        ) : (
+                            <div className="px-4 py-3 text-center text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border-t border-amber-200 dark:border-amber-900/50">
+                                🔒 Evento finalizado o inactivo: el chat está en modo solo lectura y no se pueden enviar mensajes por WhatsApp.
+                            </div>
+                        )}
                     </>
                 )}
             </div>

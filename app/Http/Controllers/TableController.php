@@ -11,11 +11,14 @@ use Illuminate\Support\Facades\Auth;
 
 class TableController extends Controller
 {
-    private function checkEventAccess(Event $event)
+    private function checkEventAccess(Event $event, bool $requireActive = true)
     {
         $user = Auth::user();
         if ($user && !$user->canAccessEvent($event)) {
             abort(403, 'Acceso denegado: No tenés permisos sobre este evento.');
+        }
+        if ($requireActive && !$event->isActive()) {
+            abort(403, "Acceso denegado: {$event->inactiveReason()} No se pueden modificar mesas de un evento finalizado o inactivo.");
         }
     }
 
@@ -41,7 +44,7 @@ class TableController extends Controller
     public function index($eventId)
     {
         $event = Event::findOrFail($eventId);
-        $this->checkEventAccess($event);
+        $this->checkEventAccess($event, false);
 
         $tables = Table::where('event_id', $eventId)->orderBy('id', 'asc')->get();
         // Guests who declined don't take a seat

@@ -30,22 +30,11 @@ class GuestController extends Controller
             ], 403);
         }
 
-        // 2. Validación de evento activo para acciones críticas (envío WhatsApp, carga Excel, alta manual)
-        if ($requireActive) {
-            if (!$event->isActive()) {
-                $reason = 'Este evento no está activo.';
-                if (!$event->is_enabled) {
-                    $reason = 'Este evento ha sido deshabilitado por el administrador.';
-                } elseif ($event->status && $event->status !== 'active') {
-                    $reason = 'Este evento ya ha finalizado o está inactivo.';
-                } elseif ($event->event_date && \Carbon\Carbon::parse($event->event_date)->endOfDay()->isPast()) {
-                    $reason = 'La fecha de este evento ya ha transcurrido.';
-                }
-
-                return response()->json([
-                    'message' => "Acceso denegado: {$reason} No se permiten envíos de WhatsApp ni carga de invitados."
-                ], 403);
-            }
+        // 2. Validación de evento activo para acciones de escritura / envíos
+        if ($requireActive && !$event->isActive()) {
+            return response()->json([
+                'message' => "Acceso denegado: {$event->inactiveReason()} El evento está en modo solo lectura; no se permiten envíos de WhatsApp ni modificaciones."
+            ], 403);
         }
 
         return null;
@@ -638,7 +627,7 @@ class GuestController extends Controller
     public function mergeGuests(Request $request, $eventId)
     {
         $event = Event::findOrFail($eventId);
-        if ($denied = $this->validateEventAccess($event, false)) {
+        if ($denied = $this->validateEventAccess($event, true)) {
             return $denied;
         }
         $validated = $request->validate([
@@ -768,7 +757,7 @@ class GuestController extends Controller
     public function update(Request $request, $id)
     {
         $guest = Guest::with('event')->findOrFail($id);
-        if ($guest->event && ($denied = $this->validateEventAccess($guest->event, false))) {
+        if ($guest->event && ($denied = $this->validateEventAccess($guest->event, true))) {
             return $denied;
         }
 
@@ -921,12 +910,15 @@ class GuestController extends Controller
 
     public function sendWhatsAppQrPass(Guest $guest, bool $isResend = false): bool
     {
-        // Automatic WhatsApp off: the pass isn't sent by itself (it can be sent by hand from the panel)
+        // Automatic WhatsApp off or finished/disabled event: never send a QR pass
         if (!\App\Services\WhatsAppGateway::automationEnabled()) {
             return false;
         }
+        $event = $guest->event;
+        if (!$event || !$event->isActive()) {
+            return false;
+        }
         try {
-            $event = $guest->event;
             $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=" . urlencode($guest->token);
             $message = \App\Services\GuestMessages::passMessage($guest, $event, $isResend);
 
@@ -1147,7 +1139,7 @@ class GuestController extends Controller
     public function destroy($id)
     {
         $guest = Guest::with('event')->findOrFail($id);
-        if ($guest->event && ($denied = $this->validateEventAccess($guest->event, false))) {
+        if ($guest->event && ($denied = $this->validateEventAccess($guest->event, true))) {
             return $denied;
         }
 
@@ -1159,7 +1151,7 @@ class GuestController extends Controller
     public function destroyAll($eventId)
     {
         $event = Event::findOrFail($eventId);
-        if ($denied = $this->validateEventAccess($event, false)) {
+        if ($denied = $this->validateEventAccess($event, true)) {
             return $denied;
         }
 
@@ -1240,7 +1232,7 @@ class GuestController extends Controller
     public function updateMembers(Request $request, $id)
     {
         $guest = Guest::with('event')->findOrFail($id);
-        if ($denied = $this->validateEventAccess($guest->event, false)) {
+        if ($denied = $this->validateEventAccess($guest->event, true)) {
             return $denied;
         }
 
@@ -1309,6 +1301,16 @@ class GuestController extends Controller
                 'status' => 'invalid',
                 'message' => '⛔ Este QR pertenece a otro evento.',
             ], 403);
+        }
+
+        if ($event && !$event->isActive()) {
+            return response()->json([
+                'success' => false,
+                'status' => 'inactive',
+                'message' => "⛔ {$event->inactiveReason()} No se pueden acreditar ingresos.",
+                'guest' => $guest,
+                'event' => $event,
+            ], 422);
         }
 
         // Check if guest is declined

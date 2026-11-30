@@ -16,9 +16,12 @@ use Illuminate\Support\Facades\DB;
  */
 class ConversationController extends Controller
 {
-    private function authorizeEvent(Event $event): void
+    private function authorizeEvent(Event $event, bool $requireActive = false): void
     {
         abort_unless(Auth::user()?->canAccessEvent($event), 403, 'Acceso denegado: no tenés permisos sobre este evento.');
+        if ($requireActive && !$event->isActive()) {
+            abort(403, "Acceso denegado: {$event->inactiveReason()} No se pueden enviar ni editar mensajes de WhatsApp en un evento finalizado o inactivo.");
+        }
     }
 
     private function requireAdmin(): void
@@ -105,7 +108,7 @@ class ConversationController extends Controller
     public function reply(Request $request, $guestId)
     {
         $guest = Guest::with('event')->findOrFail($guestId);
-        $this->authorizeEvent($guest->event);
+        $this->authorizeEvent($guest->event, true);
 
         $validated = $request->validate(['message' => 'required|string|max:2000']);
         $phone = preg_replace('/[^\d]/', '', (string) $guest->phone);
@@ -168,7 +171,7 @@ class ConversationController extends Controller
     public function editMessage(Request $request, $messageId)
     {
         $message = GuestMessage::with('guest.event')->findOrFail($messageId);
-        $this->authorizeEvent($message->guest->event);
+        $this->authorizeEvent($message->guest->event, true);
         $validated = $request->validate(['message' => 'required|string|max:2000']);
 
         if ($message->direction !== 'out' || $message->author !== 'planner') {

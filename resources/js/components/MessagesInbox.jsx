@@ -28,6 +28,7 @@ const formatBytes = (b) => (b > 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)}
  */
 export default function MessagesInbox({ event, user, showToast, onUnreadChange }) {
     const isAdmin = user?.role === 'admin';
+    const isEventActive = event ? (event.is_active !== false) : true;
     const [conversations, setConversations] = useState([]);
     const [totals, setTotals] = useState({ unread: 0, needs_reply: 0, messages: 0 });
     const [loading, setLoading] = useState(true);
@@ -88,7 +89,7 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
 
     const handleSend = async (e) => {
         e.preventDefault();
-        if (!draft.trim() || !openGuestId) return;
+        if (!isEventActive || !draft.trim() || !openGuestId) return;
         setSending(true);
         const { ok, json } = await apiFetch(`/api/guests/${openGuestId}/conversation`, {
             method: 'POST',
@@ -287,20 +288,26 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
                                 <div ref={bottomRef} />
                             </div>
 
-                            <form onSubmit={handleSend} className="p-3 border-t border-zinc-100 dark:border-zinc-800 flex items-end gap-2">
-                                <textarea
-                                    rows={2}
-                                    value={draft}
-                                    onChange={(e) => setDraft(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleSend(e); }}
-                                    maxLength={2000}
-                                    placeholder={`Responder a ${thread.guest.name.split(' ')[0]}... (sale desde el WhatsApp del sistema)`}
-                                    className="flex-1 text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 outline-none focus:ring-2 focus:ring-rose-500 resize-none"
-                                />
-                                <button disabled={sending || !draft.trim()} className="h-11 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
-                                    <Send className="w-4 h-4" /> {sending ? 'Enviando...' : 'Enviar'}
-                                </button>
-                            </form>
+                            {isEventActive ? (
+                                <form onSubmit={handleSend} className="p-3 border-t border-zinc-100 dark:border-zinc-800 flex items-end gap-2">
+                                    <textarea
+                                        rows={2}
+                                        value={draft}
+                                        onChange={(e) => setDraft(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleSend(e); }}
+                                        maxLength={2000}
+                                        placeholder={`Responder a ${thread.guest.name.split(' ')[0]}... (sale desde el WhatsApp del sistema)`}
+                                        className="flex-1 text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+                                    />
+                                    <button disabled={sending || !draft.trim()} className="h-11 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
+                                        <Send className="w-4 h-4" /> {sending ? 'Enviando...' : 'Enviar'}
+                                    </button>
+                                </form>
+                            ) : (
+                                <div className="p-3 border-t border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-center text-xs font-bold text-amber-800 dark:text-amber-200">
+                                    🔒 Evento finalizado o inactivo: solo podés leer el historial, no enviar respuestas por WhatsApp.
+                                </div>
+                            )}
                         </>
                     )}
                 </div>

@@ -54,10 +54,11 @@ export default function AiListAssistant({ event, showToast, onImported }) {
         return <div className="p-12 text-center text-xs text-zinc-500">Seleccioná un evento para usar la planilla de invitados.</div>;
     }
 
+    const isEventActive = event ? (event.is_active !== false) : true;
     const filledRows = (grid || []).filter(isFilledRow);
     const people = sheetPeople(grid);
     const errorCount = Object.keys(rowErrors).length;
-    const canImport = filledRows.length > 0 && errorCount === 0;
+    const canImport = isEventActive && filledRows.length > 0 && errorCount === 0;
 
     // Read an uploaded Excel directly into the spreadsheet
     const readFile = (uploaded) => {
@@ -376,11 +377,13 @@ export default function AiListAssistant({ event, showToast, onImported }) {
 
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
                     <span className="text-[11px] text-zinc-500 flex items-center gap-1.5">
-                        {canImport
-                            ? <><CheckCircle2 className="w-4 h-4 text-emerald-600" /> La lista cuadra. Revisala y tocá Importar.</>
-                            : errorCount > 0
-                                ? `Corregí las ${errorCount} filas en rojo para poder importar.`
-                                : 'Completá al menos una invitación.'}
+                        {!isEventActive
+                            ? 'Este evento ya finalizó o está inactivo: no se pueden importar invitados (solo podés revisar o descargar el Excel).'
+                            : canImport
+                                ? <><CheckCircle2 className="w-4 h-4 text-emerald-600" /> La lista cuadra. Revisala y tocá Importar.</>
+                                : errorCount > 0
+                                    ? `Corregí las ${errorCount} filas en rojo para poder importar.`
+                                    : 'Completá al menos una invitación.'}
                     </span>
                     <button
                         onClick={importList}

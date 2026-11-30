@@ -18,14 +18,21 @@ class ProcessRsvpDeadlines extends Command
         $this->info('Iniciando procesamiento de plazos y recordatorios de confirmación...');
 
         $events = Event::where(fn ($q) => $q->whereNotNull('event_date')->orWhereNotNull('rsvp_deadline_date'))
-            ->whereIn('status', ['active', 'confirmed'])
+            ->where('status', 'active')
+            ->where('is_enabled', true)
             ->get();
 
         $remindersCount = 0;
         $autoDeclinedCount = 0;
 
         foreach ($events as $event) {
+            if (!$event->isActive()) {
+                continue;
+            }
             $deadlineDate = $event->rsvpDeadline();
+            if (!$deadlineDate) {
+                continue;
+            }
 
             // 1. Escenario A: El plazo límite HA VENCIDO -> Autocancelar pendientes
             if (now()->greaterThan($deadlineDate) && ($event->auto_decline_expired ?? true)) {
