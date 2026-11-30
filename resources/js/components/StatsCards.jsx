@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, CheckCircle2, XCircle, Clock, Ticket, QrCode, Utensils, Send, Calendar, Heart } from 'lucide-react';
+import { Users, CheckCircle2, XCircle, Clock, Ticket, QrCode, Utensils, Send, Calendar, Heart, Sparkles } from 'lucide-react';
 
 // aaaa-mm-dd from the API (optionally with time) -> local Date at midnight
 const parseDay = (raw) => {
@@ -65,24 +65,28 @@ export default function StatsCards({ stats, event }) {
     const declinedPercent = total > 0 ? (declined / total) * 100 : 0;
     const attendedPercent = confirmed > 0 ? Math.min(100, Math.round((attendedGuests / confirmed) * 100)) : 0;
 
+    const eventDisplayName = event?.couple_names || event?.title || null;
+
     const cards = [
         {
             title: 'Total Invitaciones',
             value: total,
             subtitle: composition(totalAdults, totalYouth, totalChildren),
             icon: Users,
-            bgColor: 'bg-blue-50 dark:bg-blue-950/30',
-            borderColor: 'border-blue-200/60 dark:border-blue-800/40',
-            textColor: 'text-blue-600 dark:text-blue-400',
+            accentBar: 'from-slate-500 to-indigo-400',
+            iconBg: 'bg-indigo-500/10 dark:bg-indigo-500/15 border-indigo-500/20',
+            textColor: 'text-indigo-600 dark:text-indigo-400',
+            hoverBorder: 'hover:border-indigo-300/80 dark:hover:border-indigo-800/70',
         },
         {
             title: 'Asistencia Confirmada',
             value: confirmed,
             subtitle: `${confirmedPasses} ${confirmedPasses === 1 ? 'persona' : 'personas'}: ${composition(confAdults, confYouth, confChildren)}`,
             icon: CheckCircle2,
-            bgColor: 'bg-emerald-50 dark:bg-emerald-950/30',
-            borderColor: 'border-emerald-200/60 dark:border-emerald-800/40',
+            accentBar: 'from-emerald-500 to-teal-400',
+            iconBg: 'bg-emerald-500/10 dark:bg-emerald-500/15 border-emerald-500/20',
             textColor: 'text-emerald-600 dark:text-emerald-400',
+            hoverBorder: 'hover:border-emerald-300/80 dark:hover:border-emerald-800/70',
         },
         isReceptionPhase
             ? {
@@ -90,36 +94,40 @@ export default function StatsCards({ stats, event }) {
                 value: attendedGuests,
                 subtitle: `${pendingArrival} ${isPastEvent ? 'no llegaron' : 'pendientes de llegada'}`,
                 icon: Ticket,
-                bgColor: 'bg-purple-50 dark:bg-purple-950/30',
-                borderColor: 'border-purple-200/60 dark:border-purple-800/40',
-                textColor: 'text-purple-600 dark:text-purple-400',
+                accentBar: 'from-violet-500 to-fuchsia-400',
+                iconBg: 'bg-violet-500/10 dark:bg-violet-500/15 border-violet-500/20',
+                textColor: 'text-violet-600 dark:text-violet-400',
+                hoverBorder: 'hover:border-violet-300/80 dark:hover:border-violet-800/70',
             }
             : {
                 title: 'Invitaciones Enviadas',
                 value: sent,
-                subtitle: sent >= total ? 'Todas enviadas por WhatsApp' : `${total - sent} sin enviar`,
+                subtitle: sent >= total && total > 0 ? 'Todas enviadas por WhatsApp' : `${Math.max(0, total - sent)} sin enviar`,
                 icon: Send,
-                bgColor: 'bg-purple-50 dark:bg-purple-950/30',
-                borderColor: 'border-purple-200/60 dark:border-purple-800/40',
-                textColor: 'text-purple-600 dark:text-purple-400',
+                accentBar: 'from-violet-500 to-purple-400',
+                iconBg: 'bg-violet-500/10 dark:bg-violet-500/15 border-violet-500/20',
+                textColor: 'text-violet-600 dark:text-violet-400',
+                hoverBorder: 'hover:border-violet-300/80 dark:hover:border-violet-800/70',
             },
         {
-            title: 'Pendientes por Responder',
+            title: 'Pendientes',
             value: pending,
             subtitle: isReceptionPhase ? 'No respondieron' : 'Esperando confirmación',
             icon: Clock,
-            bgColor: 'bg-amber-50 dark:bg-amber-950/30',
-            borderColor: 'border-amber-200/60 dark:border-amber-800/40',
+            accentBar: 'from-amber-500 to-yellow-400',
+            iconBg: 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/20',
             textColor: 'text-amber-600 dark:text-amber-400',
+            hoverBorder: 'hover:border-amber-300/80 dark:hover:border-amber-800/70',
         },
         {
             title: 'No Asistirán',
             value: declined,
-            subtitle: 'Invitaciones canceladas',
+            subtitle: 'Invitaciones declinadas',
             icon: XCircle,
-            bgColor: 'bg-rose-50 dark:bg-rose-950/30',
-            borderColor: 'border-rose-200/60 dark:border-rose-800/40',
+            accentBar: 'from-rose-500 to-pink-400',
+            iconBg: 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-500/20',
             textColor: 'text-rose-600 dark:text-rose-400',
+            hoverBorder: 'hover:border-rose-300/80 dark:hover:border-rose-800/70',
         },
     ];
 
@@ -131,124 +139,165 @@ export default function StatsCards({ stats, event }) {
         : `El plazo para confirmar venció el ${formatDay(deadline)}`;
 
     return (
-        <div className="space-y-4">
-            <div className="p-5 rounded-2xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-zinc-950 text-white border border-zinc-800 shadow-xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
+        <div className="space-y-5 font-sans">
+            {/* EDITORIAL PROGRESS HERO BANNER */}
+            <div className="relative p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                {/* Ambient champagne & rose glows */}
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-28 right-8 w-80 h-80 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="absolute -top-4 right-4 opacity-[0.04] pointer-events-none">
                     {isReceptionPhase
-                        ? <QrCode className="w-64 h-64 text-emerald-400" />
-                        : <Heart className="w-64 h-64 text-rose-400" />}
+                        ? <QrCode className="w-60 h-60 text-emerald-300" />
+                        : <Heart className="w-60 h-60 text-amber-200" />}
                 </div>
 
                 {isReceptionPhase ? (
                     <>
                         {/* EVENT DAY: door check-in progress (live with the app) */}
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10 mb-4">
-                            <div>
-                                <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10 mb-5">
+                            <div className="space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     {isPastEvent ? (
-                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-zinc-700/60 text-zinc-300 border border-zinc-600">
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-[0.18em] bg-white/10 text-stone-300 border border-white/15">
                                             Evento finalizado
                                         </span>
                                     ) : (
                                         <>
-                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-[0.18em] bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                                                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                                                 Recepción en vivo
                                             </span>
-                                            <span className="text-xs text-zinc-400 font-medium italic">Sincronizado con la app</span>
+                                            <span className="text-xs text-stone-300/80 font-medium">Sincronizado con la app</span>
                                         </>
                                     )}
+                                    {eventDisplayName && (
+                                        <span className="inline-flex items-center gap-1 text-xs text-amber-200/85 font-medium">
+                                            <Sparkles className="w-3 h-3 text-amber-300/70" />
+                                            {eventDisplayName}
+                                        </span>
+                                    )}
                                 </div>
-                                <h3 className="text-xl font-extrabold tracking-tight">
+                                <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white">
                                     {isPastEvent ? 'Resumen de Ingreso al Evento' : 'Progreso de Ingreso al Evento'}
                                 </h3>
                             </div>
 
-                            <div className="flex items-center gap-4 bg-zinc-800/80 px-4 py-2 rounded-xl border border-zinc-700/60">
+                            <div className="flex items-center gap-5 bg-white/[0.06] backdrop-blur-sm px-5 py-3 rounded-2xl border border-amber-200/15 self-start lg:self-auto">
                                 <div className="text-right">
-                                    <div className="text-2xl font-black text-emerald-400">{attendedGuests} / {confirmed}</div>
-                                    <div className="text-[11px] text-zinc-400 font-medium">Invitaciones acreditadas</div>
+                                    <div className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-emerald-300 leading-none">
+                                        {attendedGuests} <span className="text-lg text-stone-400">/ {confirmed}</span>
+                                    </div>
+                                    <div className="text-[11px] text-stone-300/80 font-medium mt-1">Invitaciones acreditadas</div>
                                 </div>
-                                <div className="h-8 w-px bg-zinc-700"></div>
+                                <div className="h-9 w-px bg-white/15" />
                                 <div>
-                                    <div className="text-2xl font-black text-amber-400">{pendingArrival}</div>
-                                    <div className="text-[11px] text-zinc-400 font-medium">{isPastEvent ? 'No llegaron' : 'Faltan por llegar'}</div>
+                                    <div className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-amber-300 leading-none">
+                                        {pendingArrival}
+                                    </div>
+                                    <div className="text-[11px] text-stone-300/80 font-medium mt-1">{isPastEvent ? 'No llegaron' : 'Faltan llegar'}</div>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="space-y-2 relative z-10">
-                            <div className="flex items-center justify-between text-xs font-bold">
-                                <span className="text-zinc-300 flex items-center gap-1.5">
+                        <div className="space-y-2.5 relative z-10">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                                <span className="text-stone-200 flex items-center gap-2">
                                     <Ticket className="w-4 h-4 text-emerald-400" />
-                                    Ingresaron {attendedGuests} invitaciones ({attendedPasses} {attendedPasses === 1 ? 'persona' : 'personas'})
+                                    Ingresaron <strong className="text-white">{attendedGuests}</strong> invitaciones ({attendedPasses} {attendedPasses === 1 ? 'persona' : 'personas'})
                                 </span>
-                                <span className="text-emerald-400 font-black text-sm">{attendedPercent}% ingresó</span>
+                                <span className="text-emerald-300 font-bold text-sm">{attendedPercent}% ingresó</span>
                             </div>
-                            <div className="h-3 w-full bg-zinc-800 rounded-full overflow-hidden p-0.5 border border-zinc-700/50">
+                            <div className="h-3.5 w-full bg-black/40 rounded-full overflow-hidden p-0.5 border border-white/10">
                                 <div
-                                    className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 rounded-full transition-all duration-500 shadow-lg shadow-emerald-500/50"
+                                    className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-300 rounded-full transition-all duration-500 shadow-lg shadow-emerald-500/40"
                                     style={{ width: `${attendedPercent}%` }}
-                                ></div>
+                                />
                             </div>
                         </div>
                     </>
                 ) : (
                     <>
                         {/* BEFORE THE EVENT: confirmations (RSVP) progress */}
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10 mb-4">
-                            <div>
-                                <div className="flex flex-wrap items-center gap-2 mb-1">
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                                        <span className="w-2 h-2 rounded-full bg-rose-400"></span>
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10 mb-5">
+                            <div className="space-y-2">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-[0.18em] bg-amber-200/10 text-amber-200 border border-amber-200/25">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
                                         Confirmaciones en curso
                                     </span>
                                     {daysToEvent !== null && (
-                                        <span className="text-xs text-zinc-400 font-medium">
+                                        <span className="text-xs text-stone-300/85 font-medium">
                                             {daysToEvent === 1 ? 'El evento es mañana' : `Faltan ${daysToEvent} días para el evento`}
                                         </span>
                                     )}
+                                    {eventDisplayName && (
+                                        <span className="hidden sm:inline-flex items-center gap-1 text-xs text-amber-200/80 font-medium">
+                                            · {eventDisplayName}
+                                        </span>
+                                    )}
                                 </div>
-                                <h3 className="text-xl font-extrabold tracking-tight">Progreso de Confirmaciones</h3>
+                                <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                                    Progreso de Confirmaciones
+                                </h3>
                             </div>
 
-                            <div className="flex items-center gap-4 bg-zinc-800/80 px-4 py-2 rounded-xl border border-zinc-700/60">
+                            <div className="flex items-center gap-5 bg-white/[0.06] backdrop-blur-sm px-5 py-3 rounded-2xl border border-amber-200/15 self-start lg:self-auto">
                                 <div className="text-right">
-                                    <div className="text-2xl font-black text-emerald-400">{confirmed} / {total}</div>
-                                    <div className="text-[11px] text-zinc-400 font-medium">Confirmaron</div>
+                                    <div className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-emerald-300 leading-none">
+                                        {confirmed} <span className="text-lg text-stone-400">/ {total}</span>
+                                    </div>
+                                    <div className="text-[11px] text-stone-300/80 font-medium mt-1">Confirmaron</div>
                                 </div>
-                                <div className="h-8 w-px bg-zinc-700"></div>
+                                <div className="h-9 w-px bg-white/15" />
                                 <div>
-                                    <div className="text-2xl font-black text-amber-400">{pending}</div>
-                                    <div className="text-[11px] text-zinc-400 font-medium">Sin responder</div>
+                                    <div className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-amber-300 leading-none">
+                                        {pending}
+                                    </div>
+                                    <div className="text-[11px] text-stone-300/80 font-medium mt-1">Sin responder</div>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="space-y-2 relative z-10">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                                <span className="text-zinc-300 flex items-center gap-1.5">
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                                    Respondieron {responded} de {total} invitaciones · {confirmedPasses} {confirmedPasses === 1 ? 'persona confirmada' : 'personas confirmadas'}
+                        <div className="space-y-2.5 relative z-10">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                                <span className="text-stone-200 flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                    Respondieron <strong className="text-white">{responded}</strong> de {total} invitaciones · <strong className="text-amber-200">{confirmedPasses}</strong> {confirmedPasses === 1 ? 'persona confirmada' : 'personas confirmadas'}
                                 </span>
-                                <span className="text-emerald-400 font-black text-sm">{respondedPercent}% respondió</span>
+                                <span className="text-emerald-300 font-bold text-sm">{respondedPercent}% respondió</span>
                             </div>
 
                             {/* Stacked bar: confirmed / declined / no answer */}
-                            <div className="h-3 w-full bg-zinc-800 rounded-full overflow-hidden p-0.5 border border-zinc-700/50 flex">
-                                <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-l-full transition-all duration-500" style={{ width: `${confirmedPercent}%` }}></div>
-                                <div className="h-full bg-rose-500 transition-all duration-500" style={{ width: `${declinedPercent}%` }}></div>
+                            <div className="h-3.5 w-full bg-black/40 rounded-full overflow-hidden p-0.5 border border-white/10 flex gap-0.5">
+                                {confirmedPercent > 0 && (
+                                    <div
+                                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500"
+                                        style={{ width: `${confirmedPercent}%` }}
+                                    />
+                                )}
+                                {declinedPercent > 0 && (
+                                    <div
+                                        className="h-full bg-gradient-to-r from-rose-500 to-rose-400 rounded-full transition-all duration-500"
+                                        style={{ width: `${declinedPercent}%` }}
+                                    />
+                                )}
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-zinc-400">
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400"></span>Confirmaron {confirmed}</span>
-                                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-500"></span>No asisten {declined}</span>
-                                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-zinc-600"></span>Sin responder {pending}</span>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-stone-300/80 pt-0.5">
+                                <div className="flex flex-wrap items-center gap-4">
+                                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400" />Confirmaron <strong className="text-white">{confirmed}</strong></span>
+                                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400" />No asisten <strong className="text-white">{declined}</strong></span>
+                                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-stone-500" />Sin responder <strong className="text-white">{pending}</strong></span>
                                 </div>
                                 {deadlineText && (
-                                    <span className={`flex items-center gap-1.5 ${daysToDeadline !== null && daysToDeadline <= 1 ? 'text-amber-300' : ''}`}>
-                                        <Calendar className="w-3.5 h-3.5" /> {deadlineText}
+                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border ${
+                                        daysToDeadline !== null && daysToDeadline <= 1
+                                            ? 'bg-amber-500/15 border-amber-400/30 text-amber-200 font-semibold'
+                                            : 'bg-white/[0.05] border-white/10 text-stone-300'
+                                    }`}>
+                                        <Calendar className="w-3 h-3" /> {deadlineText}
                                     </span>
                                 )}
                             </div>
@@ -258,25 +307,31 @@ export default function StatsCards({ stats, event }) {
 
                 {/* Catering summary (both phases) */}
                 {dietarySummary.total > 0 && (
-                    <div className="mt-4 pt-4 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3 text-xs relative z-10">
-                        <div className="flex items-center gap-2 text-zinc-300 font-semibold">
-                            <Utensils className="w-4 h-4 text-amber-400" />
-                            <span>Resumen de Catering: <strong className="text-white font-bold">{dietarySummary.total} {dietarySummary.total === 1 ? 'persona tiene' : 'personas tienen'}</strong> requerimiento alimentario especial</span>
+                    <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs relative z-10">
+                        <div className="flex items-center gap-2 text-stone-300 font-medium">
+                            <Utensils className="w-4 h-4 text-amber-300 shrink-0" />
+                            <span>
+                                Resumen de Catering:{' '}
+                                <strong className="text-white font-semibold">
+                                    {dietarySummary.total} {dietarySummary.total === 1 ? 'persona tiene' : 'personas tienen'}
+                                </strong>{' '}
+                                requerimiento alimentario especial
+                            </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             {dietarySummary.lactose > 0 && (
-                                <span className="px-2.5 py-1 bg-amber-500/20 text-amber-300 rounded-lg border border-amber-500/30 font-bold">
-                                    🥛 Intolerantes Lactosa: {dietarySummary.lactose}
+                                <span className="px-2.5 py-1 bg-amber-500/15 text-amber-200 rounded-xl border border-amber-400/25 font-semibold text-[11px]">
+                                    🥛 Sin lactosa: {dietarySummary.lactose}
                                 </span>
                             )}
                             {dietarySummary.celiac > 0 && (
-                                <span className="px-2.5 py-1 bg-rose-500/20 text-rose-300 rounded-lg border border-rose-500/30 font-bold">
-                                    🌾 Celíacos / Gluten: {dietarySummary.celiac}
+                                <span className="px-2.5 py-1 bg-rose-500/15 text-rose-200 rounded-xl border border-rose-400/25 font-semibold text-[11px]">
+                                    🌾 Celíacos: {dietarySummary.celiac}
                                 </span>
                             )}
                             {dietarySummary.vegan > 0 && (
-                                <span className="px-2.5 py-1 bg-emerald-500/20 text-emerald-300 rounded-lg border border-emerald-500/30 font-bold">
-                                    🥬 Vegetariano/Vegano: {dietarySummary.vegan}
+                                <span className="px-2.5 py-1 bg-emerald-500/15 text-emerald-200 rounded-xl border border-emerald-400/25 font-semibold text-[11px]">
+                                    🥬 Vegano / Veggie: {dietarySummary.vegan}
                                 </span>
                             )}
                         </div>
@@ -284,28 +339,32 @@ export default function StatsCards({ stats, event }) {
                 )}
             </div>
 
+            {/* 5 KPI METRIC CARDS */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 {cards.map((card, idx) => {
                     const Icon = card.icon;
                     return (
                         <div
                             key={idx}
-                            className={`p-5 rounded-2xl ${card.bgColor} border ${card.borderColor} backdrop-blur-sm transition-all hover:scale-[1.02] shadow-sm flex flex-col justify-between`}
+                            className={`relative overflow-hidden p-5 rounded-3xl bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 ${card.hoverBorder} transition-all duration-200 hover:shadow-md flex flex-col justify-between gap-4`}
                         >
-                            <div className="flex items-center justify-between mb-3">
-                                <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            {/* Subtle top color accent line */}
+                            <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${card.accentBar} opacity-80`} />
+
+                            <div className="flex items-start justify-between gap-2 pt-0.5">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-zinc-400 leading-snug">
                                     {card.title}
                                 </span>
-                                <div className={`p-2.5 rounded-xl bg-white dark:bg-zinc-900 shadow-sm ${card.textColor}`}>
+                                <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${card.iconBg} ${card.textColor}`}>
                                     <Icon className="w-5 h-5" />
                                 </div>
                             </div>
 
                             <div>
-                                <div className="text-3xl font-black text-zinc-900 dark:text-white tracking-tight">
+                                <div className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-white tracking-tight leading-none">
                                     {card.value}
                                 </div>
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 font-medium">
+                                <div className="text-xs text-stone-500 dark:text-zinc-400 mt-2 font-medium leading-snug">
                                     {card.subtitle}
                                 </div>
                             </div>

@@ -1,6 +1,17 @@
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
-import { Search, Plus, Upload, Send, Trash2, Copy, Check, Pencil, CheckCircle2, XCircle, Clock, Utensils, ChevronLeft, ChevronRight, ArrowUpDown, Filter, Users, User, Download, QrCode, BellRing, AlertCircle } from 'lucide-react';
+import {
+    Search, Plus, Upload, Send, Trash2, Copy, Check, Pencil, CheckCircle2,
+    Clock, Utensils, ChevronLeft, ChevronRight, ArrowUpDown, Filter, Users,
+    User, Download, QrCode, BellRing, AlertCircle, X
+} from 'lucide-react';
+
+const STATUS_SELECT_STYLES = {
+    attended: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60',
+    confirmed: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60',
+    pending: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60',
+    declined: 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/60',
+};
 
 export default function GuestList({
     guests,
@@ -204,13 +215,26 @@ export default function GuestList({
         }
     };
 
+    const pendingCorrectionsCount = guests.filter((g) => g.pending_correction_from != null && g.status !== 'declined').length;
+    const pendingRemindersCount = guests.filter((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone).length;
+    const confirmedCount = guests.filter(g => g.status === 'confirmed').length;
+    const pendingCount = guests.filter(g => g.status === 'pending').length;
+    const declinedCount = guests.filter(g => g.status === 'declined').length;
+
+    const sortHeaderClass = (field) =>
+        `p-3.5 cursor-pointer select-none transition-colors ${
+            sortField === field
+                ? 'text-rose-700 dark:text-amber-300'
+                : 'hover:text-stone-900 dark:hover:text-white'
+        }`;
+
     return (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-sm space-y-6">
-            {/* Top Bar: Search & Action Buttons */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <div className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5 font-sans">
+            {/* Section Title & Top Action Bar */}
+            <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4">
                 {/* Search Bar */}
                 <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                     <input
                         type="text"
                         value={searchTerm}
@@ -218,126 +242,164 @@ export default function GuestList({
                             setSearchTerm(e.target.value);
                             setCurrentPage(1);
                         }}
-                        placeholder="Buscar por nombre, cel, mesa o notas..."
-                        className="w-full text-xs rounded-2xl border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white pl-10 pr-4 py-3 font-medium outline-none focus:ring-2 focus:ring-rose-500 transition-all"
+                        placeholder="Buscar por nombre, teléfono, mesa o notas..."
+                        className="w-full text-xs rounded-2xl border border-stone-200/90 dark:border-zinc-700/80 bg-stone-50/80 dark:bg-zinc-900/70 text-stone-900 dark:text-white placeholder:text-stone-400 pl-10 pr-9 py-2.5 font-medium outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400 dark:focus:border-rose-500/60 transition-all"
                     />
+                    {searchTerm && (
+                        <button
+                            type="button"
+                            onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 cursor-pointer"
+                            title="Limpiar búsqueda"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    )}
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
+                        type="button"
                         onClick={handleDownloadExcel}
                         disabled={sortedGuests.length === 0}
                         title="Descarga la lista tal como se ve (con la búsqueda y los filtros aplicados), incluyendo el estado de confirmación"
-                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-all border border-zinc-200/80 dark:border-zinc-700 disabled:opacity-50"
+                        className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-semibold transition-all border border-stone-200/90 dark:border-zinc-700/80 disabled:opacity-45 cursor-pointer"
                     >
-                        <Download className="w-4 h-4 text-emerald-600" />
-                        <span>Descargar Excel{sortedGuests.length !== guests.length ? ` (${sortedGuests.length})` : ''}</span>
-                    </button>
-                {!readOnly && (
-                <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                        onClick={onOpenAddModal}
-                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-all border border-zinc-200/80 dark:border-zinc-700"
-                    >
-                        <Plus className="w-4 h-4 text-blue-500" />
-                        <span>Agregar Uno</span>
+                        <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Excel{sortedGuests.length !== guests.length ? ` (${sortedGuests.length})` : ''}</span>
                     </button>
 
-                    <button
-                        onClick={onOpenExcelModal}
-                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-xs font-bold transition-all border border-emerald-200/80 dark:border-emerald-800"
-                    >
-                        <Upload className="w-4 h-4 text-emerald-600" />
-                        <span>Subir Excel</span>
-                    </button>
+                    {!readOnly && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={onOpenAddModal}
+                                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-stone-100/90 dark:bg-zinc-800/90 hover:bg-stone-200/80 dark:hover:bg-zinc-700 text-stone-800 dark:text-zinc-100 text-xs font-semibold transition-all border border-stone-200/80 dark:border-zinc-700 cursor-pointer"
+                            >
+                                <Plus className="w-3.5 h-3.5 text-indigo-500" />
+                                <span>Agregar Uno</span>
+                            </button>
 
-                    {onSendCorrections && guests.some((g) => g.pending_correction_from != null && g.status !== 'declined') && (
-                        <button
-                            onClick={onSendCorrections}
-                            title="Invitados a los que les cambió la cantidad después de recibir la invitación o confirmar"
-                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs font-bold transition-all border border-rose-200/80 dark:border-rose-800"
-                        >
-                            <Send className="w-4 h-4" />
-                            <span>Enviar correcciones ({guests.filter((g) => g.pending_correction_from != null && g.status !== 'declined').length})</span>
-                        </button>
-                    )}
+                            <button
+                                type="button"
+                                onClick={onOpenExcelModal}
+                                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-semibold transition-all border border-emerald-200/80 dark:border-emerald-800/60 cursor-pointer"
+                            >
+                                <Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span>Subir Excel</span>
+                            </button>
 
-                    {onRemindAllPending && guests.some((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone) && (
-                        <button
-                            onClick={onRemindAllPending}
-                            title="Recordatorio a quienes recibieron la invitación y no respondieron"
-                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-xs font-bold transition-all border border-amber-200/80 dark:border-amber-800"
-                        >
-                            <BellRing className="w-4 h-4" />
-                            <span>Recordar a pendientes ({guests.filter((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone).length})</span>
-                        </button>
-                    )}
+                            {onSendCorrections && pendingCorrectionsCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={onSendCorrections}
+                                    title="Invitados a los que les cambió la cantidad después de recibir la invitación o confirmar"
+                                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-xs font-semibold transition-all border border-rose-200/80 dark:border-rose-800/60 cursor-pointer"
+                                >
+                                    <Send className="w-3.5 h-3.5" />
+                                    <span>Correcciones ({pendingCorrectionsCount})</span>
+                                </button>
+                            )}
 
-{onOpenWhatsAppModal && (
-                    <button
-                        onClick={onOpenWhatsAppModal}
-                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition-all shadow-md active:scale-95"
-                    >
-                        <Send className="w-4 h-4" />
-                        <span>Enviar WhatsApp</span>
-                    </button>
-                    )}
+                            {onRemindAllPending && pendingRemindersCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={onRemindAllPending}
+                                    title="Recordatorio a quienes recibieron la invitación y no respondieron"
+                                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-xs font-semibold transition-all border border-amber-200/80 dark:border-amber-800/60 cursor-pointer"
+                                >
+                                    <BellRing className="w-3.5 h-3.5" />
+                                    <span>Recordar ({pendingRemindersCount})</span>
+                                </button>
+                            )}
 
-                    {guests.length > 0 && (
-                        <button
-                            onClick={onClearAll}
-                            title="Borrar toda la lista"
-                            className="p-2.5 rounded-2xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                        >
-                            <Trash2 className="w-4 h-4" />
-                        </button>
+                            {onOpenWhatsAppModal && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenWhatsAppModal}
+                                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-[0.98] cursor-pointer"
+                                >
+                                    <Send className="w-3.5 h-3.5" />
+                                    <span>Enviar WhatsApp</span>
+                                </button>
+                            )}
+
+                            {guests.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={onClearAll}
+                                    title="Borrar toda la lista"
+                                    className="p-2.5 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200/60 dark:hover:border-rose-900/50 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                </button>
+                            )}
+                        </>
                     )}
-                </div>
-                )}
                 </div>
             </div>
 
             {/* Filter Tabs & Options */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800 pb-3">
-                <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
+            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3.5 pb-4 border-b border-stone-100 dark:border-zinc-800/80">
+                <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-stone-100/80 dark:bg-zinc-900/80 border border-stone-200/70 dark:border-zinc-800 overflow-x-auto max-w-full">
                     <button
+                        type="button"
                         onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${statusFilter === 'all' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                            statusFilter === 'all'
+                                ? 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015] shadow-sm'
+                                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                        }`}
                     >
-                        Todos ({guests.length})
+                        Todos <span className="opacity-75 ml-0.5">({guests.length})</span>
                     </button>
                     <button
+                        type="button"
                         onClick={() => { setStatusFilter('confirmed'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${statusFilter === 'confirmed' ? 'bg-emerald-600 text-white' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                            statusFilter === 'confirmed'
+                                ? 'bg-emerald-600 text-white shadow-sm'
+                                : 'text-stone-600 dark:text-zinc-400 hover:text-emerald-700 dark:hover:text-emerald-300'
+                        }`}
                     >
-                        Confirmados ({guests.filter(g => g.status === 'confirmed').length})
+                        Confirmados <span className="opacity-80 ml-0.5">({confirmedCount})</span>
                     </button>
                     <button
+                        type="button"
                         onClick={() => { setStatusFilter('pending'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${statusFilter === 'pending' ? 'bg-amber-500 text-white' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                            statusFilter === 'pending'
+                                ? 'bg-amber-500 text-white shadow-sm'
+                                : 'text-stone-600 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-300'
+                        }`}
                     >
-                        Pendientes ({guests.filter(g => g.status === 'pending').length})
+                        Pendientes <span className="opacity-80 ml-0.5">({pendingCount})</span>
                     </button>
                     <button
+                        type="button"
                         onClick={() => { setStatusFilter('declined'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${statusFilter === 'declined' ? 'bg-rose-600 text-white' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                            statusFilter === 'declined'
+                                ? 'bg-rose-600 text-white shadow-sm'
+                                : 'text-stone-600 dark:text-zinc-400 hover:text-rose-700 dark:hover:text-rose-300'
+                        }`}
                     >
-                        Rechazados ({guests.filter(g => g.status === 'declined').length})
+                        Rechazados <span className="opacity-80 ml-0.5">({declinedCount})</span>
                     </button>
                 </div>
 
                 {/* Secondary Filters & Page Size */}
-                <div className="flex flex-wrap items-center gap-3 shrink-0 self-end sm:self-auto">
+                <div className="flex flex-wrap items-center gap-2 shrink-0 self-end lg:self-auto">
                     {/* Filter by Category */}
-                    <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                        <Filter className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5 text-xs text-stone-500">
+                        <Filter className="w-3.5 h-3.5 text-stone-400" />
                         <select
                             value={categoryFilter}
                             onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
-                            className="bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-rose-500"
+                            className="bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-zinc-300 outline-none focus:ring-2 focus:ring-rose-500/20"
                         >
-                            <option value="all">Todas las Categorías</option>
+                            <option value="all">Todas las categorías</option>
                             <option value="adults">Solo Adultos</option>
                             <option value="youth">Solo Jóvenes</option>
                             <option value="children">Solo Niños</option>
@@ -345,25 +407,23 @@ export default function GuestList({
                     </div>
 
                     {/* Filter by Mesa */}
-                    <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                        <select
-                            value={tableFilter}
-                            onChange={(e) => { setTableFilter(e.target.value); setCurrentPage(1); }}
-                            className="bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-rose-500"
-                        >
-                            <option value="all">Todas las Mesas</option>
-                            <option value="assigned">Con Mesa Asignada</option>
-                            <option value="unassigned">Sin Mesa</option>
-                        </select>
-                    </div>
+                    <select
+                        value={tableFilter}
+                        onChange={(e) => { setTableFilter(e.target.value); setCurrentPage(1); }}
+                        className="bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-zinc-300 outline-none focus:ring-2 focus:ring-rose-500/20"
+                    >
+                        <option value="all">Todas las mesas</option>
+                        <option value="assigned">Con mesa asignada</option>
+                        <option value="unassigned">Sin mesa</option>
+                    </select>
 
                     {/* Page Size Selector */}
-                    <div className="flex items-center gap-1 text-xs text-zinc-500">
+                    <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400 pl-1">
                         <span>Mostrar:</span>
                         <select
                             value={pageSize}
                             onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
-                            className="bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2 py-1 text-xs font-bold text-zinc-700 dark:text-zinc-300 outline-none"
+                            className="bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700/80 rounded-xl px-2 py-1.5 text-xs font-semibold text-stone-700 dark:text-zinc-300 outline-none"
                         >
                             <option value={10}>10</option>
                             <option value={25}>25</option>
@@ -377,17 +437,20 @@ export default function GuestList({
 
             {/* Selection Bar (if items selected) */}
             {!readOnly && selectedGuestIds.length > 0 && (
-                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl flex items-center justify-between animate-fade-in text-xs">
-                    <span className="font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2">
-                        <Users className="w-4 h-4 text-rose-500" />
-                        {selectedGuestIds.length} invitados seleccionados
+                <div className="p-3.5 bg-gradient-to-r from-rose-50 via-[#FFF8F6] to-amber-50/70 dark:from-rose-950/40 dark:via-[#1C1216] dark:to-amber-950/30 border border-rose-200/80 dark:border-rose-800/60 rounded-2xl flex flex-wrap items-center justify-between gap-3 animate-fade-in text-xs">
+                    <span className="font-bold text-rose-900 dark:text-rose-200 flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                            <Users className="w-4 h-4" />
+                        </span>
+                        {selectedGuestIds.length} {selectedGuestIds.length === 1 ? 'invitado seleccionado' : 'invitados seleccionados'}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {onMergeGuests && selectedGuestIds.length >= 2 && (
                             <button
+                                type="button"
                                 onClick={() => onMergeGuests(guests.filter((g) => selectedGuestIds.includes(g.id)), () => setSelectedGuestIds([]))}
                                 title="Las mismas personas cargadas por separado (una fila por teléfono): una sola invitación"
-                                className="px-3 py-1.5 rounded-xl bg-violet-600 text-white font-bold hover:bg-violet-700 transition-colors flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                             >
                                 <Users className="w-3.5 h-3.5" />
                                 <span>Unir en una invitación ({selectedGuestIds.length})</span>
@@ -397,347 +460,387 @@ export default function GuestList({
                             const confirmedSelected = guests.filter((g) => selectedGuestIds.includes(g.id) && ['confirmed', 'attended'].includes(g.status) && g.phone);
                             return confirmedSelected.length > 0 && (
                                 <button
+                                    type="button"
                                     onClick={() => onSendCountCorrection(confirmedSelected)}
                                     title="Disculpa con la cantidad de invitados correcta (solo ese mensaje)"
-                                    className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-bold hover:bg-amber-600 transition-colors flex items-center gap-1"
+                                    className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-semibold hover:bg-amber-600 transition-colors flex items-center gap-1.5 cursor-pointer"
                                 >
                                     <AlertCircle className="w-3.5 h-3.5" />
-                                    <span>Enviar cantidad correcta ({confirmedSelected.length} confirmados)</span>
+                                    <span>Cantidad correcta ({confirmedSelected.length})</span>
                                 </button>
                             );
                         })()}
                         <button
+                            type="button"
                             onClick={handleBulkDelete}
-                            className="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-bold hover:bg-rose-700 transition-colors flex items-center gap-1"
+                            className="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-semibold hover:bg-rose-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                         >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Eliminar Seleccionados</span>
+                            <span>Eliminar</span>
                         </button>
                         <button
+                            type="button"
                             onClick={() => setSelectedGuestIds([])}
-                            className="px-3 py-1.5 rounded-xl text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 font-semibold"
+                            className="px-3 py-1.5 rounded-xl text-stone-600 dark:text-zinc-300 hover:bg-stone-200/60 dark:hover:bg-zinc-800 font-semibold transition-colors cursor-pointer"
                         >
-                            Deseleccionar
+                            Cancelar
                         </button>
                     </div>
                 </div>
             )}
 
             {/* Summary Bar */}
-            <div className="flex items-center justify-between text-xs text-zinc-500 font-medium px-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400 px-1">
                 <div>
-                    Mostrando <strong className="text-zinc-800 dark:text-zinc-200">{filteredGuests.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> - <strong className="text-zinc-800 dark:text-zinc-200">{Math.min(currentPage * pageSize, filteredGuests.length)}</strong> de <strong className="text-zinc-800 dark:text-zinc-200">{filteredGuests.length}</strong> invitados
+                    Mostrando{' '}
+                    <strong className="text-stone-800 dark:text-zinc-200">
+                        {filteredGuests.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}
+                    </strong>
+                    {' – '}
+                    <strong className="text-stone-800 dark:text-zinc-200">
+                        {Math.min(currentPage * pageSize, filteredGuests.length)}
+                    </strong>{' '}
+                    de <strong className="text-stone-800 dark:text-zinc-200">{filteredGuests.length}</strong> invitados
                 </div>
-                <div className="hidden md:flex items-center gap-3 text-zinc-600 dark:text-zinc-400 font-bold">
-                    <span>Total: {summaryStats.total} invitaciones · {summaryStats.people} personas</span>
-                    <span>({summaryStats.adults} Adultos · {summaryStats.youth} Jóvenes · {summaryStats.children} Niños)</span>
+                <div className="hidden md:inline-flex items-center gap-2.5 px-3 py-1 rounded-full bg-stone-100/80 dark:bg-zinc-900 border border-stone-200/70 dark:border-zinc-800 text-[11px] text-stone-600 dark:text-zinc-300 font-medium">
+                    <span>
+                        <strong className="text-stone-900 dark:text-white">{summaryStats.total}</strong> invitaciones ·{' '}
+                        <strong className="text-stone-900 dark:text-white">{summaryStats.people}</strong> personas
+                    </span>
+                    <span className="text-stone-300 dark:text-zinc-700">|</span>
+                    <span>
+                        {summaryStats.adults} Adultos · {summaryStats.youth} Jóvenes · {summaryStats.children} Niños
+                    </span>
                 </div>
             </div>
 
             {/* Table */}
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-2xl border border-stone-200/70 dark:border-zinc-800/80">
                 {filteredGuests.length === 0 ? (
-                    <div className="text-center py-16 space-y-3">
-                        <div className="p-4 rounded-full bg-zinc-100 dark:bg-zinc-800 w-16 h-16 mx-auto flex items-center justify-center text-zinc-400">
-                            <Search className="w-8 h-8" />
+                    <div className="text-center py-16 px-4 space-y-3 bg-stone-50/40 dark:bg-zinc-900/30">
+                        <div className="w-14 h-14 rounded-2xl bg-stone-100 dark:bg-zinc-800/80 border border-stone-200/70 dark:border-zinc-700/70 mx-auto flex items-center justify-center text-stone-400">
+                            <Search className="w-6 h-6" />
                         </div>
-                        <h3 className="text-base font-bold text-zinc-800 dark:text-zinc-200">No se encontraron invitados</h3>
-                        <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                            {guests.length === 0 ? 'Todavía no agregaste invitados. Subí un Excel o agregá uno manualmente.' : 'Probá cambiando el filtro o la búsqueda.'}
+                        <h3 className="font-serif-luxury text-lg font-semibold text-stone-800 dark:text-zinc-100">
+                            No se encontraron invitados
+                        </h3>
+                        <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto">
+                            {guests.length === 0
+                                ? 'Todavía no agregaste invitados. Subí un archivo Excel o agregá uno manualmente.'
+                                : 'Probá ajustando el filtro seleccionado o cambiando tu búsqueda.'}
                         </p>
                     </div>
                 ) : (
                     <table className="w-full text-left text-xs">
-                        <thead className="bg-zinc-50 dark:bg-zinc-800/50 text-zinc-500 uppercase tracking-wider font-semibold">
+                        <thead className="bg-stone-50/90 dark:bg-zinc-900/90 text-stone-500 dark:text-zinc-400 text-[11px] uppercase tracking-wider font-semibold border-b border-stone-200/70 dark:border-zinc-800">
                             <tr>
-                                <th className="p-3.5 rounded-l-2xl w-10">
+                                <th className="p-3.5 w-10">
                                     <input
                                         type="checkbox"
                                         checked={paginatedGuests.length > 0 && paginatedGuests.every(g => selectedGuestIds.includes(g.id))}
                                         onChange={toggleSelectAllPage}
-                                        className="rounded border-zinc-300 dark:border-zinc-700 text-rose-500 focus:ring-rose-500 cursor-pointer"
+                                        className="rounded border-stone-300 dark:border-zinc-700 text-rose-600 focus:ring-rose-500 cursor-pointer"
                                     />
                                 </th>
-                                <th className="p-3.5 cursor-pointer hover:text-zinc-900 dark:hover:text-white" onClick={() => handleSort('name')}>
+                                <th className={sortHeaderClass('name')} onClick={() => handleSort('name')}>
                                     <div className="flex items-center gap-1">
                                         <span>Invitado / Teléfono</span>
-                                        <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'name' ? 'text-rose-500 dark:text-amber-300' : 'text-stone-400'}`} />
                                     </div>
                                 </th>
-                                <th className="p-3.5 cursor-pointer hover:text-zinc-900 dark:hover:text-white" onClick={() => handleSort('companions')}>
+                                <th className={sortHeaderClass('companions')} onClick={() => handleSort('companions')}>
                                     <div className="flex items-center gap-1">
                                         <span>Acompañantes</span>
-                                        <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'companions' ? 'text-rose-500 dark:text-amber-300' : 'text-stone-400'}`} />
                                     </div>
                                 </th>
-                                <th className="p-3.5 cursor-pointer hover:text-zinc-900 dark:hover:text-white" onClick={() => handleSort('table_number')}>
+                                <th className={sortHeaderClass('table_number')} onClick={() => handleSort('table_number')}>
                                     <div className="flex items-center gap-1">
-                                        <span>Nº de Mesa</span>
-                                        <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                                        <span>Mesa</span>
+                                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'table_number' ? 'text-rose-500 dark:text-amber-300' : 'text-stone-400'}`} />
                                     </div>
                                 </th>
-                                <th className="p-3.5 cursor-pointer hover:text-zinc-900 dark:hover:text-white" onClick={() => handleSort('status')}>
+                                <th className={sortHeaderClass('status')} onClick={() => handleSort('status')}>
                                     <div className="flex items-center gap-1">
-                                        <span>Estado Asistencia</span>
-                                        <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                                        <span>Asistencia</span>
+                                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'status' ? 'text-rose-500 dark:text-amber-300' : 'text-stone-400'}`} />
                                     </div>
                                 </th>
-                                <th className="p-3.5 cursor-pointer hover:text-zinc-900 dark:hover:text-white" onClick={() => handleSort('category')}>
+                                <th className={sortHeaderClass('category')} onClick={() => handleSort('category')}>
                                     <div className="flex items-center gap-1">
                                         <span>Categoría</span>
-                                        <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'category' ? 'text-rose-500 dark:text-amber-300' : 'text-stone-400'}`} />
                                     </div>
                                 </th>
-                                <th className="p-3.5 cursor-pointer hover:text-zinc-900 dark:hover:text-white" onClick={() => handleSort('passes')}>
+                                <th className={sortHeaderClass('passes')} onClick={() => handleSort('passes')}>
                                     <div className="flex items-center gap-1">
                                         <span>Personas</span>
-                                        <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'passes' ? 'text-rose-500 dark:text-amber-300' : 'text-stone-400'}`} />
                                     </div>
                                 </th>
-                                <th className="p-3.5">Envío WhatsApp</th>
+                                <th className="p-3.5">WhatsApp</th>
                                 <th className="p-3.5">Detalles / Dieta</th>
-                                <th className="p-3.5 text-right rounded-r-2xl">Acciones</th>
+                                <th className="p-3.5 text-right">Acciones</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 font-medium">
-                            {paginatedGuests.map(guest => (
-                                <tr key={guest.id} className={`hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors ${selectedGuestIds.includes(guest.id) ? 'bg-rose-50/40 dark:bg-rose-950/20' : ''}`}>
-                                    {/* Selection */}
-                                    <td className="p-3.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedGuestIds.includes(guest.id)}
-                                            onChange={() => toggleSelectGuest(guest.id)}
-                                            className="rounded border-zinc-300 dark:border-zinc-700 text-rose-500 focus:ring-rose-500 cursor-pointer"
-                                        />
-                                    </td>
+                        <tbody className="divide-y divide-stone-100 dark:divide-zinc-800/70 font-medium bg-white dark:bg-[#141012]">
+                            {paginatedGuests.map(guest => {
+                                const statusClass = STATUS_SELECT_STYLES[guest.status] || STATUS_SELECT_STYLES.pending;
+                                return (
+                                    <tr
+                                        key={guest.id}
+                                        className={`hover:bg-stone-50/90 dark:hover:bg-zinc-900/60 transition-colors ${
+                                            selectedGuestIds.includes(guest.id) ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''
+                                        }`}
+                                    >
+                                        {/* Selection */}
+                                        <td className="p-3.5">
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedGuestIds.includes(guest.id)}
+                                                onChange={() => toggleSelectGuest(guest.id)}
+                                                className="rounded border-stone-300 dark:border-zinc-700 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                            />
+                                        </td>
 
-                                    {/* Name & Phone */}
-                                    <td className="p-3.5">
-                                        <div className="font-bold text-sm text-zinc-900 dark:text-white">{guest.name}</div>
-                                        <div className="text-xs text-zinc-500 font-mono flex items-center gap-1.5 mt-0.5">
-                                            <span>{guest.phone}</span>
-                                        </div>
-                                        {guest.alt_phones && (
-                                            <div className="text-[11px] text-zinc-400 font-mono mt-0.5" title="Otros números de la misma invitación: se reconocen, pero los mensajes van solo al principal">
-                                                + {guest.alt_phones.split(',').join(', ')}
+                                        {/* Name & Phone */}
+                                        <td className="p-3.5">
+                                            <div className="font-bold text-sm text-stone-900 dark:text-white leading-snug">
+                                                {guest.name}
                                             </div>
-                                        )}
-                                    </td>
+                                            <div className="text-[11px] text-stone-500 dark:text-zinc-400 font-mono flex items-center gap-1.5 mt-0.5">
+                                                <span>{guest.phone}</span>
+                                            </div>
+                                            {guest.alt_phones && (
+                                                <div
+                                                    className="text-[11px] text-stone-400 font-mono mt-0.5"
+                                                    title="Otros números de la misma invitación: se reconocen, pero los mensajes van solo al principal"
+                                                >
+                                                    + {guest.alt_phones.split(',').join(', ')}
+                                                </div>
+                                            )}
+                                        </td>
 
-                                    {/* Acompañantes */}
-                                    <td className="p-3.5">
-                                        {(() => {
-                                            let companionList = [];
-                                            if (guest.members && guest.members.length > 0) {
-                                                companionList = guest.members.map(m => m.name).filter(Boolean);
-                                            }
-                                            if (companionList.length === 0 && guest.companions) {
-                                                companionList = guest.companions
-                                                    .split(/[\n\r,;]+/)
-                                                    .map(s => s.trim())
-                                                    .filter(Boolean);
-                                            }
+                                        {/* Acompañantes */}
+                                        <td className="p-3.5">
+                                            {(() => {
+                                                let companionList = [];
+                                                if (guest.members && guest.members.length > 0) {
+                                                    companionList = guest.members.map(m => m.name).filter(Boolean);
+                                                }
+                                                if (companionList.length === 0 && guest.companions) {
+                                                    companionList = guest.companions
+                                                        .split(/[\n\r,;]+/)
+                                                        .map(s => s.trim())
+                                                        .filter(Boolean);
+                                                }
 
-                                            if (companionList.length === 0) {
+                                                if (companionList.length === 0) {
+                                                    return (
+                                                        <span className="text-stone-400 dark:text-zinc-500 text-xs italic">
+                                                            Sin acompañantes
+                                                        </span>
+                                                    );
+                                                }
+
                                                 return (
-                                                    <span className="text-zinc-400 dark:text-zinc-500 text-xs italic">
-                                                        Sin acompañantes
-                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5 max-w-[260px]">
+                                                        {companionList.map((comp, idx) => (
+                                                            <span
+                                                                key={idx}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-zinc-800/90 text-stone-700 dark:text-zinc-200 border border-stone-200/70 dark:border-zinc-700/70"
+                                                                title={comp}
+                                                            >
+                                                                <User className="w-3 h-3 text-stone-400 shrink-0" />
+                                                                <span className="truncate max-w-[170px]">{comp}</span>
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 );
-                                            }
+                                            })()}
+                                        </td>
 
-                                            return (
-                                                <div className="flex flex-wrap items-center gap-1.5 max-w-[280px]">
-                                                    {companionList.map((comp, idx) => (
-                                                        <span
-                                                            key={idx}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200/70 dark:border-zinc-700/70 shadow-xs"
-                                                            title={comp}
+                                        {/* Table Number */}
+                                        <td className="p-3.5">
+                                            {guest.table_number ? (
+                                                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 rounded-xl border border-amber-200/80 dark:border-amber-800/60">
+                                                    {guest.table_number}
+                                                </span>
+                                            ) : (
+                                                <span className="text-stone-400 dark:text-zinc-500 text-xs italic">Sin mesa</span>
+                                            )}
+                                        </td>
+
+                                        {/* Status Badge & Quick Change */}
+                                        <td className="p-3.5">
+                                            {readOnly ? (
+                                                <span className={`inline-flex items-center px-2.5 py-1 rounded-xl text-[11px] font-bold border ${statusClass}`}>
+                                                    {guest.status === 'attended' ? '🟢 Ingresó'
+                                                        : guest.status === 'confirmed' ? '✅ Confirmado'
+                                                        : guest.status === 'declined' ? '❌ Rechazado'
+                                                        : '⏳ Pendiente'}
+                                                </span>
+                                            ) : (
+                                                <select
+                                                    value={guest.status}
+                                                    onChange={(e) => onUpdateGuest(guest.id, { status: e.target.value })}
+                                                    className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer outline-none focus:ring-2 focus:ring-rose-500/20 transition-colors ${statusClass}`}
+                                                >
+                                                    <option value="pending">⏳ Pendiente</option>
+                                                    <option value="confirmed">✅ Confirmado</option>
+                                                    <option value="declined">❌ Rechazado</option>
+                                                </select>
+                                            )}
+                                        </td>
+
+                                        {/* Category */}
+                                        <td className="p-3.5">
+                                            {(() => {
+                                                const types = [
+                                                    ['adults', '👤', 'Adulto', 'Adultos', 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200/70 dark:border-indigo-800/60'],
+                                                    ['youth', '⚡', 'Joven', 'Jóvenes', 'text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/50 border-violet-200/70 dark:border-violet-800/60'],
+                                                    ['children', '👶', 'Niño', 'Niños', 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border-teal-200/70 dark:border-teal-800/60'],
+                                                ].filter(([key]) => (guest[key] || 0) > 0);
+                                                const mixed = types.length > 1;
+                                                return (
+                                                    <div className="flex flex-wrap items-center gap-1">
+                                                        {types.map(([key, icon, one, many, cls]) => (
+                                                            <span key={key} className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${cls}`}>
+                                                                {icon} {mixed ? `${guest[key]} ${guest[key] > 1 ? many : one}` : (guest[key] > 1 ? many : one)}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                );
+                                            })()}
+                                        </td>
+
+                                        {/* People of the invitation */}
+                                        <td className="p-3.5">
+                                            <div className="flex items-baseline gap-1">
+                                                <span className="font-serif-luxury text-lg font-semibold text-stone-900 dark:text-white leading-none">
+                                                    {Math.max(1, guest.passes || 1)}
+                                                </span>
+                                                <span className="text-[11px] text-stone-500 dark:text-zinc-400">
+                                                    {Math.max(1, guest.passes || 1) === 1 ? 'persona' : 'personas'}
+                                                </span>
+                                            </div>
+                                            {['confirmed', 'attended'].includes(guest.status) && guest.confirmed_passes > 0 && guest.confirmed_passes !== guest.passes && (
+                                                <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5" title="Lo que respondió el invitado: el pase QR es para esta cantidad">
+                                                    ✅ Confirmaron {guest.confirmed_passes}
+                                                </div>
+                                            )}
+                                            {guest.pending_correction_from != null && guest.status !== 'declined' && (
+                                                <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-0.5" title="Recibió la invitación o confirmó con la cantidad anterior">
+                                                    ⚠️ Antes {guest.pending_correction_from}: falta avisar ({['confirmed', 'attended'].includes(guest.status) ? 'cantidad correcta' : 'recordatorio'})
+                                                </div>
+                                            )}
+                                        </td>
+
+                                        {/* WhatsApp Status */}
+                                        <td className="p-3.5">
+                                            {guest.whatsapp_status === 'sent' ? (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
+                                                    <CheckCircle2 className="w-3 h-3" /> Enviado
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-stone-100 dark:bg-zinc-800/80 text-stone-500 dark:text-zinc-400">
+                                                    <Clock className="w-3 h-3" /> Sin enviar
+                                                </span>
+                                            )}
+                                        </td>
+
+                                        {/* Notes / Dietary */}
+                                        <td className="p-3.5 max-w-xs">
+                                            {guest.dietary_restrictions && (
+                                                <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-lg mb-1 border border-amber-200/60 dark:border-amber-800/50">
+                                                    <Utensils className="w-3 h-3" /> {guest.dietary_restrictions}
+                                                </div>
+                                            )}
+                                            {guest.notes && (
+                                                <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+                                                    {guest.notes}
+                                                </div>
+                                            )}
+                                            {!guest.dietary_restrictions && !guest.notes && (
+                                                <span className="text-stone-300 dark:text-zinc-600">—</span>
+                                            )}
+                                        </td>
+
+                                        {/* Actions */}
+                                        <td className="p-3.5 text-right">
+                                            {!readOnly && (
+                                                <div className="flex items-center justify-end gap-1">
+                                                    {onEditGuest && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onEditGuest(guest)}
+                                                            className="p-2 rounded-xl text-stone-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors cursor-pointer"
+                                                            title="Editar invitado"
                                                         >
-                                                            <User className="w-3 h-3 text-zinc-400 shrink-0" />
-                                                            <span className="truncate max-w-[180px]">{comp}</span>
-                                                        </span>
-                                                    ))}
+                                                            <Pencil className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    {onSendReminder && guest.status === 'pending' && guest.whatsapp_status === 'sent' && guest.phone && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onSendReminder(guest)}
+                                                            className="p-2 rounded-xl text-stone-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                                                            title="Enviar recordatorio (con la cantidad de lugares actual)"
+                                                        >
+                                                            <BellRing className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    {onSendCountCorrection && ['confirmed', 'attended'].includes(guest.status) && guest.phone && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onSendCountCorrection([guest])}
+                                                            className="p-2 rounded-xl text-stone-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                                                            title="Enviar disculpa con la cantidad correcta"
+                                                        >
+                                                            <AlertCircle className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    {onResendQr && ['confirmed', 'attended'].includes(guest.status) && guest.phone && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onResendQr(guest)}
+                                                            className="p-2 rounded-xl text-stone-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors cursor-pointer"
+                                                            title="Reenviar pase QR por WhatsApp"
+                                                        >
+                                                            <QrCode className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCopyLink(guest.token)}
+                                                        className="p-2 rounded-xl text-stone-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                                        title="Copiar link de confirmación para este invitado"
+                                                    >
+                                                        {copiedToken === guest.token ? (
+                                                            <Check className="w-4 h-4 text-emerald-500" />
+                                                        ) : (
+                                                            <Copy className="w-4 h-4" />
+                                                        )}
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onDeleteGuest(guest.id)}
+                                                        className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                                                        title="Eliminar invitado"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
                                                 </div>
-                                            );
-                                        })()}
-                                    </td>
-
-                                    {/* Table Number */}
-                                    <td className="p-3.5">
-                                        {guest.table_number ? (
-                                            <span className="inline-flex items-center gap-1 text-xs font-black text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 px-2.5 py-1 rounded-xl border border-amber-200 dark:border-amber-800/60">
-                                                {guest.table_number}
-                                            </span>
-                                        ) : (
-                                            <span className="text-zinc-400 text-xs italic">Sin mesa</span>
-                                        )}
-                                    </td>
-
-                                    {/* Status Badge & Quick Change */}
-                                    <td className="p-3.5">
-                                        {readOnly ? (
-                                            <span className="text-xs font-bold">
-                                                {guest.status === 'attended' ? '🟢 Ingresó'
-                                                    : guest.status === 'confirmed' ? '✅ Confirmado'
-                                                    : guest.status === 'declined' ? '❌ Rechazado'
-                                                    : '⏳ Pendiente'}
-                                            </span>
-                                        ) : (
-                                        <select
-                                            value={guest.status}
-                                            onChange={(e) => onUpdateGuest(guest.id, { status: e.target.value })}
-                                            className="bg-transparent border-none p-0 text-xs font-bold cursor-pointer focus:ring-0"
-                                        >
-                                            <option value="pending">⏳ Pendiente</option>
-                                            <option value="confirmed">✅ Confirmado</option>
-                                            <option value="declined">❌ Rechazado</option>
-                                        </select>
-                                        )}
-                                    </td>
-
-                                    {/* Category: what kind of people the invitation includes */}
-                                    <td className="p-3.5">
-                                        {(() => {
-                                            const types = [
-                                                ['adults', '👤', 'Adulto', 'Adultos', 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'],
-                                                ['youth', '⚡', 'Joven', 'Jóvenes', 'text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border-violet-200 dark:border-violet-800'],
-                                                ['children', '👶', 'Niño', 'Niños', 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800'],
-                                            ].filter(([key]) => (guest[key] || 0) > 0);
-                                            const mixed = types.length > 1;
-                                            return (
-                                                <div className="flex flex-wrap items-center gap-1">
-                                                    {types.map(([key, icon, one, many, cls]) => (
-                                                        <span key={key} className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl border ${cls}`}>
-                                                            {/* With several types, how many of each (e.g. 2 Adultos + 1 Niño) */}
-                                                            {icon} {mixed ? `${guest[key]} ${guest[key] > 1 ? many : one}` : (guest[key] > 1 ? many : one)}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            );
-                                        })()}
-                                    </td>
-
-                                    {/* People of the invitation (the invited person included) */}
-                                    <td className="p-3.5">
-                                        <div className="flex items-baseline gap-1">
-                                            <span className="text-base font-black text-zinc-900 dark:text-white">{Math.max(1, guest.passes || 1)}</span>
-                                            <span className="text-[11px] text-zinc-500">{Math.max(1, guest.passes || 1) === 1 ? 'persona' : 'personas'}</span>
-                                        </div>
-                                        {['confirmed', 'attended'].includes(guest.status) && guest.confirmed_passes > 0 && guest.confirmed_passes !== guest.passes && (
-                                            <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5" title="Lo que respondió el invitado: el pase QR es para esta cantidad">
-                                                ✅ Confirmaron {guest.confirmed_passes}
-                                            </div>
-                                        )}
-                                        {guest.pending_correction_from != null && guest.status !== 'declined' && (
-                                            <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-0.5" title="Recibió la invitación o confirmó con la cantidad anterior">
-                                                ⚠️ Antes {guest.pending_correction_from}: falta avisar ({['confirmed', 'attended'].includes(guest.status) ? 'cantidad correcta' : 'recordatorio'})
-                                            </div>
-                                        )}
-                                    </td>
-
-                                    {/* WhatsApp Status */}
-                                    <td className="p-3.5">
-                                        {guest.whatsapp_status === 'sent' ? (
-                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600 dark:text-green-400">
-                                                <CheckCircle2 className="w-3.5 h-3.5" /> Enviado
-                                            </span>
-                                        ) : (
-                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-400">
-                                                <Clock className="w-3.5 h-3.5" /> Sin enviar
-                                            </span>
-                                        )}
-                                    </td>
-
-                                    {/* Notes / Dietary */}
-                                    <td className="p-3.5 max-w-xs">
-                                        {guest.dietary_restrictions && (
-                                            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md mb-1 border border-amber-200/50">
-                                                <Utensils className="w-3 h-3" /> {guest.dietary_restrictions}
-                                            </div>
-                                        )}
-                                        {guest.notes && (
-                                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                                                {guest.notes}
-                                            </div>
-                                        )}
-                                        {!guest.dietary_restrictions && !guest.notes && (
-                                            <span className="text-zinc-400">-</span>
-                                        )}
-                                    </td>
-
-                                    {/* Actions */}
-                                    <td className="p-3.5 text-right">
-                                        {!readOnly && (
-                                        <div className="flex items-center justify-end gap-1.5">
-                                            {onEditGuest && (
-                                                <button
-                                                    onClick={() => onEditGuest(guest)}
-                                                    className="p-2 rounded-xl text-zinc-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
-                                                    title="Editar invitado"
-                                                >
-                                                    <Pencil className="w-4 h-4" />
-                                                </button>
                                             )}
-
-                                            {/* Reminder: invited but no answer yet */}
-                                            {onSendReminder && guest.status === 'pending' && guest.whatsapp_status === 'sent' && guest.phone && (
-                                                <button
-                                                    onClick={() => onSendReminder(guest)}
-                                                    className="p-2 rounded-xl text-zinc-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
-                                                    title="Enviar recordatorio (con la cantidad de lugares actual)"
-                                                >
-                                                    <BellRing className="w-4 h-4" />
-                                                </button>
-                                            )}
-
-                                            {/* Apology with the right number of people (confirmed guests) */}
-                                            {onSendCountCorrection && ['confirmed', 'attended'].includes(guest.status) && guest.phone && (
-                                                <button
-                                                    onClick={() => onSendCountCorrection([guest])}
-                                                    className="p-2 rounded-xl text-zinc-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
-                                                    title="Enviar disculpa con la cantidad correcta"
-                                                >
-                                                    <AlertCircle className="w-4 h-4" />
-                                                </button>
-                                            )}
-
-                                            {/* Entry pass again by WhatsApp (only for guests who confirmed) */}
-                                            {onResendQr && ['confirmed', 'attended'].includes(guest.status) && guest.phone && (
-                                                <button
-                                                    onClick={() => onResendQr(guest)}
-                                                    className="p-2 rounded-xl text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
-                                                    title="Reenviar pase QR por WhatsApp"
-                                                >
-                                                    <QrCode className="w-4 h-4" />
-                                                </button>
-                                            )}
-
-                                            <button
-                                                onClick={() => handleCopyLink(guest.token)}
-                                                className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                                                title="Copiar link de confirmación para este invitado"
-                                            >
-                                                {copiedToken === guest.token ? (
-                                                    <Check className="w-4 h-4 text-emerald-500" />
-                                                ) : (
-                                                    <Copy className="w-4 h-4" />
-                                                )}
-                                            </button>
-
-                                            <button
-                                                onClick={() => onDeleteGuest(guest.id)}
-                                                className="p-2 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                                                title="Eliminar invitado"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 )}
@@ -745,26 +848,33 @@ export default function GuestList({
 
             {/* Pagination Controls */}
             {filteredGuests.length > 0 && totalPages > 1 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-                    <div className="text-xs text-zinc-500 font-medium">
-                        Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-stone-100 dark:border-zinc-800/80">
+                    <div className="text-xs text-stone-500 dark:text-zinc-400 font-medium">
+                        Página <strong className="text-stone-800 dark:text-white">{currentPage}</strong> de{' '}
+                        <strong className="text-stone-800 dark:text-white">{totalPages}</strong>
                     </div>
 
                     <div className="flex items-center gap-1.5">
                         <button
+                            type="button"
                             onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                             disabled={currentPage === 1}
-                            className="p-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="p-2 rounded-xl border border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
                             <ChevronLeft className="w-4 h-4" />
                         </button>
 
-                        <div className="flex items-center gap-1 max-w-[200px] overflow-x-auto">
+                        <div className="flex items-center gap-1 max-w-[220px] overflow-x-auto">
                             {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
                                 <button
                                     key={page}
+                                    type="button"
                                     onClick={() => setCurrentPage(page)}
-                                    className={`w-8 h-8 rounded-xl text-xs font-bold transition-all ${currentPage === page ? 'bg-rose-500 text-white shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+                                    className={`w-8 h-8 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                                        currentPage === page
+                                            ? 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015] shadow-sm'
+                                            : 'text-stone-600 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800'
+                                    }`}
                                 >
                                     {page}
                                 </button>
@@ -772,9 +882,10 @@ export default function GuestList({
                         </div>
 
                         <button
+                            type="button"
                             onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                             disabled={currentPage === totalPages}
-                            className="p-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="p-2 rounded-xl border border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
                             <ChevronRight className="w-4 h-4" />
                         </button>

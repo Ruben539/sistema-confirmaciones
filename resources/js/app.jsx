@@ -727,30 +727,34 @@ function Dashboard({ user, onLogout }) {
                         <>
                             {/* Role Banner / Admin Notification */}
                             {user?.role === 'admin' && (
-                                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/40 text-amber-900 dark:text-amber-300 text-xs font-semibold flex items-center justify-between flex-wrap gap-3">
-                                    <div className="flex items-center gap-2">
-                                        <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                                        <span>Estás navegando como <strong>Administrador</strong>. Podés crear eventos y asignárselos a tus Wedding Planners.</span>
+                                <div className="p-4 sm:px-5 rounded-2xl bg-gradient-to-r from-[#FFFBF4] via-amber-50/60 to-rose-50/40 dark:from-[#1A1412] dark:via-[#171213] dark:to-[#1A1215] border border-amber-200/70 dark:border-amber-900/40 text-amber-950 dark:text-amber-200/90 text-xs font-medium flex items-center justify-between flex-wrap gap-3 shadow-xs">
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center shrink-0">
+                                            <ShieldCheck className="w-4 h-4" />
+                                        </div>
+                                        <span>Estás navegando como <strong className="font-bold">Administrador</strong>. Podés crear eventos y asignárselos a tus Wedding Planners.</span>
                                     </div>
 
                                     <div className="flex items-center gap-2">
                                         <button
+                                            type="button"
                                             onClick={() => setActiveTab('planners')}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200 hover:bg-amber-200 font-bold transition-all text-xs"
+                                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 text-stone-800 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 hover:bg-amber-50 dark:hover:bg-zinc-800 font-semibold transition-all text-xs cursor-pointer"
                                         >
-                                            <UserCheck className="w-3.5 h-3.5" />
+                                            <UserCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                             <span>Planners & Planes</span>
                                             {pendingRequestsCount > 0 && (
-                                                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse">
+                                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white animate-pulse">
                                                     {pendingRequestsCount}
                                                 </span>
                                             )}
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={() => { setEditingEvent(null); setIsCreateEventModalOpen(true); }}
-                                            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-600 text-white hover:bg-amber-700 font-bold transition-all text-xs"
+                                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B1820] hover:bg-[#3C222D] text-amber-100 font-semibold transition-all text-xs shadow-sm cursor-pointer"
                                         >
-                                            <Plus className="w-3.5 h-3.5" />
+                                            <Plus className="w-3.5 h-3.5 text-amber-300" />
                                             <span>Crear Evento</span>
                                         </button>
                                     </div>
@@ -758,15 +762,15 @@ function Dashboard({ user, onLogout }) {
                             )}
 
                             {!activeEvent ? (
-                                <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4 max-w-lg mx-auto my-12 animate-fade-in font-sans">
-                                    <div className="w-16 h-16 rounded-3xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center mx-auto border border-rose-100 dark:border-rose-900/40">
-                                        <Heart className="w-8 h-8 fill-rose-500/20" />
+                                <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-sm space-y-5 max-w-lg mx-auto my-12 animate-fade-in font-sans">
+                                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 dark:from-rose-950/50 dark:to-amber-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-200/60 dark:border-rose-900/40 shadow-sm">
+                                        <Heart className="w-7 h-7 fill-rose-500/20" />
                                     </div>
-                                    <div className="space-y-1">
-                                        <h3 className="text-lg font-black text-zinc-900 dark:text-white">
-                                            ¡Bienvenido al Sistema de Confirmaciones!
+                                    <div className="space-y-1.5">
+                                        <h3 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-stone-100">
+                                            ¡Bienvenido al Panel de Confirmaciones!
                                         </h3>
-                                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
+                                        <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
                                             {user?.role === 'admin'
                                                 ? 'Actualmente no hay ningún evento registrado en la plataforma. Creá un evento para comenzar a gestionar invitados y confirmaciones.'
                                                 : 'Actualmente no tenés ningún evento activo asignado a tu cuenta.'}
@@ -774,15 +778,16 @@ function Dashboard({ user, onLogout }) {
                                     </div>
                                     {user?.role === 'admin' ? (
                                         <button
+                                            type="button"
                                             onClick={() => { setEditingEvent(null); setIsCreateEventModalOpen(true); }}
-                                            className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white text-xs font-extrabold shadow-md shadow-rose-500/20 active:scale-95 transition-all inline-flex items-center gap-2"
+                                            className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#2B1820] via-[#4A2230] to-rose-700 hover:brightness-110 text-amber-100 text-xs font-bold shadow-md active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
                                         >
-                                            <Plus className="w-4 h-4" />
+                                            <Plus className="w-4 h-4 text-amber-300" />
                                             <span>Crear Mi Primer Evento</span>
                                         </button>
                                     ) : (
-                                        <div className="p-3.5 bg-rose-50/50 dark:bg-rose-950/30 rounded-2xl text-xs text-rose-700 dark:text-rose-300 font-semibold max-w-md mx-auto border border-rose-200/60 dark:border-rose-900/40">
-                                            📌 Tu usuario Planner está activo. El Administrador creará y te habilitará los eventos correspondientes a tu plan.
+                                        <div className="p-4 bg-rose-50/60 dark:bg-rose-950/30 rounded-2xl text-xs text-rose-800 dark:text-rose-300 font-medium max-w-md mx-auto border border-rose-200/70 dark:border-rose-900/40">
+                                            Tu usuario Planner está activo. El Administrador creará y te habilitará los eventos correspondientes a tu plan.
                                         </div>
                                     )}
                                 </div>
@@ -790,23 +795,31 @@ function Dashboard({ user, onLogout }) {
                                 <>
                                     {/* Hero Banner for Empty State */}
                                     {guests.length === 0 && isEventActive && (
-                                        <div className="p-8 rounded-3xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-                                            <div className="space-y-2 max-w-xl z-10">
-                                                <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-md">
+                                        <div className="relative p-7 sm:p-8 rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 overflow-hidden">
+                                            <div className="pointer-events-none absolute -top-20 -left-16 w-64 h-64 rounded-full bg-rose-500/15 blur-3xl" />
+                                            <div className="pointer-events-none absolute -bottom-24 right-10 w-64 h-64 rounded-full bg-amber-400/10 blur-3xl" />
+                                            <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                                            <div className="space-y-2 max-w-xl relative z-10">
+                                                <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.18em] uppercase px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200">
+                                                    <Sparkles className="w-3 h-3" />
                                                     {activeEvent.couple_names || activeEvent.title}
                                                 </span>
-                                                <h2 className="text-2xl sm:text-3xl font-black">¡Comenzá a gestionar la lista de invitados!</h2>
-                                                <p className="text-xs sm:text-sm font-medium opacity-90 leading-relaxed">
-                                                    Subí tu archivo Excel con los nombres y teléfonos para automatizar los mensajes de WhatsApp y la confirmación de asistencia.
+                                                <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight">
+                                                    ¡Comenzá a armar la lista de invitados!
+                                                </h2>
+                                                <p className="text-xs sm:text-sm text-stone-300/85 leading-relaxed">
+                                                    Subí tu archivo Excel con los nombres y teléfonos para revisar los datos y automatizar los mensajes de WhatsApp y la confirmación de asistencia.
                                                 </p>
                                             </div>
 
-                                            <div className="flex flex-wrap items-center gap-3 shrink-0 z-10">
+                                            <div className="flex flex-wrap items-center gap-3 shrink-0 relative z-10">
                                                 <button
+                                                    type="button"
                                                     onClick={() => setActiveTab('ai-list')}
-                                                    className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-white text-zinc-900 font-extrabold text-xs shadow-lg hover:bg-rose-50 transition-all active:scale-95"
+                                                    className="flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] font-bold text-xs shadow-lg shadow-black/30 transition-all active:scale-[0.98] cursor-pointer"
                                                 >
-                                                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                                                    <FileSpreadsheet className="w-4 h-4" />
                                                     <span>Subir Archivo Excel</span>
                                                 </button>
                                             </div>
