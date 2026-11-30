@@ -142,82 +142,139 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
     });
 
     if (!event) {
-        return <div className="p-12 text-center text-xs text-zinc-500">Seleccioná un evento para ver sus mensajes.</div>;
+        return (
+            <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-sm space-y-4 max-w-lg mx-auto my-12 animate-fade-in font-sans">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 dark:from-rose-950/50 dark:to-amber-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-200/60 dark:border-rose-900/40 shadow-sm">
+                    <MessageSquare className="w-7 h-7" />
+                </div>
+                <div className="space-y-1.5">
+                    <h3 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-stone-100">Sin evento seleccionado</h3>
+                    <p className="text-xs text-stone-500 dark:text-zinc-400">Seleccioná un evento para ver y responder las conversaciones de WhatsApp.</p>
+                </div>
+            </div>
+        );
     }
 
     return (
-        <div className="space-y-4 animate-fade-in">
-            {/* Header */}
-            <div className="bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 rounded-3xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-xl font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                        <MessageSquare className="w-5 h-5 text-rose-500" /> Mensajes
-                    </h2>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Conversaciones de WhatsApp de <strong>{event.couple_names || event.title}</strong>. Lo que respondas sale desde el número del sistema.
-                    </p>
-                </div>
-                {isAdmin && (
-                    <div className="flex flex-wrap gap-2">
-                        <button onClick={() => setShowCleanup(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800">
-                            <Database className="w-4 h-4 text-amber-500" /> Limpieza
-                        </button>
-                        {totals.messages > 0 && (
-                            <button onClick={handleDeleteEvent} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-900 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30">
-                                <Trash2 className="w-4 h-4" /> Borrar mensajes del evento
-                            </button>
-                        )}
+        <div className="space-y-5 animate-fade-in font-sans">
+            {/* Editorial Hero Header */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="relative z-10 p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="space-y-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                                <MessageSquare className="w-3 h-3" /> Bandeja de Mensajes
+                            </span>
+                            {(totals.needs_reply || 0) > 0 && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-[10px] font-semibold">
+                                    {totals.needs_reply} necesitan respuesta
+                                </span>
+                            )}
+                            {(totals.unread || 0) > 0 && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[10px] font-semibold">
+                                    {totals.unread} sin leer
+                                </span>
+                            )}
+                        </div>
+                        <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white truncate">
+                            {event.couple_names || event.title}
+                        </h2>
+                        <p className="text-xs text-stone-300/85 max-w-2xl">
+                            Conversaciones de WhatsApp del evento. Lo que respondas desde aquí sale automáticamente por el número del sistema.
+                        </p>
                     </div>
-                )}
+
+                    {isAdmin && (
+                        <div className="flex flex-wrap gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setShowCleanup(true)}
+                                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white transition-all cursor-pointer"
+                            >
+                                <Database className="w-4 h-4 text-amber-300" /> Limpieza
+                            </button>
+                            {totals.messages > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handleDeleteEvent}
+                                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-xs font-semibold text-rose-200 transition-all cursor-pointer"
+                                >
+                                    <Trash2 className="w-4 h-4" /> Borrar mensajes del evento
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[60vh]">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-h-[60vh]">
                 {/* Conversation list */}
-                <div className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden flex flex-col ${openGuestId ? 'hidden lg:flex' : 'flex'}`}>
-                    <div className="p-3 space-y-2 border-b border-zinc-100 dark:border-zinc-800">
+                <div className={`bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl shadow-sm overflow-hidden flex flex-col ${openGuestId ? 'hidden lg:flex' : 'flex'}`}>
+                    <div className="p-3.5 space-y-2.5 border-b border-stone-100 dark:border-zinc-800/80">
                         <div className="relative">
-                            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar invitado..." className="w-full text-xs rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white pl-9 pr-3 py-2.5 outline-none focus:ring-2 focus:ring-rose-500" />
+                            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Buscar invitado..."
+                                className="w-full text-xs rounded-xl border border-stone-200 dark:border-zinc-700/80 bg-stone-50/80 dark:bg-zinc-900/70 text-stone-900 dark:text-white pl-9 pr-3 py-2.5 outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400 transition-all"
+                            />
                         </div>
-                        <div className="flex gap-1.5 text-[11px] font-bold">
+                        <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
                             {[
                                 ['all', `Todas (${conversations.length})`],
-                                ['attention', `Necesitan respuesta (${totals.needs_reply || 0})`],
+                                ['attention', `Responder (${totals.needs_reply || 0})`],
                                 ['unread', `Sin leer (${conversations.filter((c) => c.unread).length})`],
                             ].map(([id, label]) => (
-                                <button key={id} onClick={() => setFilter(id)} className={`px-2.5 py-1.5 rounded-lg ${filter === id ? 'bg-rose-500 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`}>
+                                <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setFilter(id)}
+                                    className={`px-2.5 py-1.5 rounded-xl transition-all cursor-pointer ${
+                                        filter === id
+                                            ? 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015] shadow-xs'
+                                            : 'bg-stone-100 dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:bg-stone-200/70 dark:hover:bg-zinc-800'
+                                    }`}
+                                >
                                     {label}
                                 </button>
                             ))}
                         </div>
                     </div>
-                    <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800 max-h-[65vh]">
+                    <div className="flex-1 overflow-y-auto divide-y divide-stone-100 dark:divide-zinc-800/70 max-h-[65vh]">
                         {loading ? (
-                            <div className="p-8 text-center text-xs text-zinc-500">Cargando...</div>
+                            <div className="p-8 text-center text-xs text-stone-500">Cargando conversaciones...</div>
                         ) : visible.length === 0 ? (
-                            <div className="p-8 text-center text-xs text-zinc-500">
+                            <div className="p-8 text-center text-xs text-stone-500 dark:text-zinc-400">
                                 {conversations.length === 0 ? 'Todavía no hay mensajes de invitados en este evento.' : 'No hay conversaciones con este filtro.'}
                             </div>
                         ) : (
                             visible.map((c) => (
                                 <button
                                     key={c.guest_id}
+                                    type="button"
                                     onClick={() => openConversation(c.guest_id)}
-                                    className={`w-full text-left px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors ${openGuestId === c.guest_id ? 'bg-rose-50/70 dark:bg-rose-950/20' : ''}`}
+                                    className={`w-full text-left px-4 py-3.5 hover:bg-stone-50 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer ${
+                                        openGuestId === c.guest_id ? 'bg-rose-50/70 dark:bg-amber-200/[0.06] border-l-2 border-l-rose-500 dark:border-l-amber-300' : ''
+                                    }`}
                                 >
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className={`text-sm truncate ${c.unread ? 'font-black text-zinc-900 dark:text-white' : 'font-bold text-zinc-800 dark:text-zinc-200'}`}>{c.name}</span>
-                                        <span className="text-[10px] text-zinc-400 shrink-0">{formatTime(c.last_message_at)}</span>
+                                        <span className={`text-sm truncate ${c.unread ? 'font-bold text-stone-950 dark:text-white' : 'font-semibold text-stone-800 dark:text-zinc-200'}`}>{c.name}</span>
+                                        <span className="text-[10px] text-stone-400 shrink-0">{formatTime(c.last_message_at)}</span>
                                     </div>
-                                    <div className="flex items-center gap-1.5 mt-1">
-                                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${(STATUS[c.status] || STATUS.pending).cls}`}>{(STATUS[c.status] || STATUS.pending).label}</span>
-                                        {c.needs_reply && <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-500 text-white">Responder</span>}
-                                        {c.channel && <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-500" title="Número por el que habla">{c.channel === 'cloud' ? 'Oficial' : 'Bot'}</span>}
-                                        {c.unread > 0 && <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center">{c.unread}</span>}
+                                    <div className="flex items-center gap-1.5 mt-1.5">
+                                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${(STATUS[c.status] || STATUS.pending).cls}`}>{(STATUS[c.status] || STATUS.pending).label}</span>
+                                        {c.needs_reply && <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-rose-600 text-white">Responder</span>}
+                                        {c.channel && <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400" title="Número por el que habla">{c.channel === 'cloud' ? 'Oficial' : 'Bot'}</span>}
+                                        {c.unread > 0 && <span className="ml-auto min-w-[18px] h-[18px] px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">{c.unread}</span>}
                                     </div>
                                     {c.last_message && (
-                                        <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-1">
-                                            {c.last_message.author !== 'guest' && <span className="font-bold">{c.last_message.author === 'bot' ? 'Bot: ' : 'Vos: '}</span>}
+                                        <p className="text-xs text-stone-500 dark:text-zinc-400 truncate mt-1.5">
+                                            {c.last_message.author !== 'guest' && <span className="font-semibold text-stone-700 dark:text-zinc-300">{c.last_message.author === 'bot' ? 'Bot: ' : 'Vos: '}</span>}
                                             {c.last_message.body}
                                         </p>
                                     )}
@@ -228,22 +285,29 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
                 </div>
 
                 {/* Conversation */}
-                <div className={`lg:col-span-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden flex-col ${openGuestId ? 'flex' : 'hidden lg:flex'}`}>
+                <div className={`lg:col-span-2 bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl shadow-sm overflow-hidden flex-col ${openGuestId ? 'flex' : 'hidden lg:flex'}`}>
                     {!thread ? (
-                        <div className="flex-1 flex flex-col items-center justify-center text-center p-10 text-xs text-zinc-500 gap-2">
-                            <MessageSquare className="w-10 h-10 text-zinc-300" />
-                            Elegí una conversación para leerla y responder.
+                        <div className="flex-1 flex flex-col items-center justify-center text-center p-10 text-xs text-stone-500 dark:text-zinc-400 gap-3">
+                            <div className="w-16 h-16 rounded-2xl bg-stone-100 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 flex items-center justify-center">
+                                <MessageSquare className="w-7 h-7 text-stone-400 dark:text-amber-300/60" />
+                            </div>
+                            <div className="font-serif-luxury text-lg font-semibold text-stone-800 dark:text-stone-200">
+                                Elegí una conversación
+                            </div>
+                            <p className="max-w-xs text-xs text-stone-500 dark:text-zinc-400">
+                                Seleccioná un invitado de la lista para leer el historial completo y responder por WhatsApp.
+                            </p>
                         </div>
                     ) : (
                         <>
-                            <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <button onClick={() => { setOpenGuestId(null); setThread(null); }} className="lg:hidden p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                            <div className="p-4 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 bg-stone-50/50 dark:bg-white/[0.02]">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <button type="button" onClick={() => { setOpenGuestId(null); setThread(null); }} className="lg:hidden p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer">
                                         <ArrowLeft className="w-4 h-4" />
                                     </button>
                                     <div className="min-w-0">
-                                        <div className="text-sm font-black text-zinc-900 dark:text-white truncate">{thread.guest.name}</div>
-                                        <div className="text-[11px] text-zinc-500">
+                                        <div className="font-serif-luxury text-base font-semibold text-stone-900 dark:text-white truncate">{thread.guest.name}</div>
+                                        <div className="text-[11px] text-stone-500 dark:text-zinc-400">
                                             {thread.guest.phone} · {(STATUS[thread.guest.status] || STATUS.pending).label}
                                             {thread.guest.whatsapp_channel ? ` · por ${thread.guest.whatsapp_channel === 'cloud' ? 'WhatsApp oficial' : 'el bot'}` : ''}
                                             {thread.guest.table_number ? ` · ${thread.guest.table_number}` : ''}
@@ -252,35 +316,37 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                     {thread.guest.needs_reply && (
-                                        <button onClick={handleResolve} title="Ya no necesita respuesta" className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                                        <button type="button" onClick={handleResolve} title="Ya no necesita respuesta" className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-semibold hover:bg-emerald-100 transition-colors cursor-pointer">
                                             <CheckCircle2 className="w-3.5 h-3.5" /> Resuelto
                                         </button>
                                     )}
                                     {isAdmin && (
-                                        <button onClick={handleDeleteConversation} title="Eliminar conversación" className="p-2 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+                                        <button type="button" onClick={handleDeleteConversation} title="Eliminar conversación" className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer">
                                             <Trash2 className="w-4 h-4" />
                                         </button>
                                     )}
                                 </div>
                             </div>
 
-                            <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-zinc-50/60 dark:bg-zinc-950/40 max-h-[55vh]">
+                            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 bg-[#FAF7F4]/70 dark:bg-[#0D090B]/60 max-h-[55vh]">
                                 {thread.messages.map((m) => {
                                     const fromGuest = m.direction === 'in';
                                     return (
                                         <div key={m.id} className={`flex ${fromGuest ? 'justify-start' : 'justify-end'}`}>
-                                            <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 shadow-sm ${
-                                                fromGuest ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-tl-sm'
-                                                    : m.author === 'planner' ? 'bg-rose-500 text-white rounded-tr-sm'
-                                                    : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-tr-sm'
+                                            <div className={`max-w-[82%] rounded-2xl px-4 py-2.5 shadow-xs ${
+                                                fromGuest
+                                                    ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-white border border-stone-200/70 dark:border-zinc-800 rounded-tl-sm'
+                                                    : m.author === 'planner'
+                                                        ? 'bg-gradient-to-br from-[#2B1820] to-[#4A2230] text-amber-50 border border-amber-200/15 rounded-tr-sm'
+                                                        : 'bg-stone-200/80 dark:bg-zinc-800 text-stone-800 dark:text-zinc-200 rounded-tr-sm'
                                             }`}>
                                                 {!fromGuest && (
-                                                    <div className={`text-[10px] font-bold mb-0.5 flex items-center gap-1 ${m.author === 'planner' ? 'text-white/80' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                                                    <div className={`text-[10px] font-semibold mb-1 flex items-center gap-1 ${m.author === 'planner' ? 'text-amber-200/85' : 'text-stone-500 dark:text-zinc-400'}`}>
                                                         {m.author === 'planner' ? <><User className="w-3 h-3" /> {m.user?.name || 'Organización'}</> : <><Bot className="w-3 h-3" /> Respuesta automática</>}
                                                     </div>
                                                 )}
-                                                <div className="text-sm whitespace-pre-line break-words">{m.body}</div>
-                                                <div className={`text-[10px] mt-1 text-right ${m.author === 'planner' ? 'text-white/70' : 'text-zinc-400'}`}>{formatTime(m.created_at)}</div>
+                                                <div className="text-sm whitespace-pre-line break-words leading-relaxed">{m.body}</div>
+                                                <div className={`text-[10px] mt-1 text-right ${m.author === 'planner' ? 'text-amber-100/65' : 'text-stone-400'}`}>{formatTime(m.created_at)}</div>
                                             </div>
                                         </div>
                                     );
@@ -289,7 +355,7 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
                             </div>
 
                             {isEventActive ? (
-                                <form onSubmit={handleSend} className="p-3 border-t border-zinc-100 dark:border-zinc-800 flex items-end gap-2">
+                                <form onSubmit={handleSend} className="p-3.5 border-t border-stone-100 dark:border-zinc-800/80 flex items-end gap-2.5 bg-[#FFFDFB] dark:bg-[#141012]">
                                     <textarea
                                         rows={2}
                                         value={draft}
@@ -297,14 +363,14 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
                                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleSend(e); }}
                                         maxLength={2000}
                                         placeholder={`Responder a ${thread.guest.name.split(' ')[0]}... (sale desde el WhatsApp del sistema)`}
-                                        className="flex-1 text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+                                        className="flex-1 text-sm rounded-xl border border-stone-200 dark:border-zinc-700/80 bg-stone-50/70 dark:bg-zinc-900 text-stone-900 dark:text-white p-3 outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400 resize-none transition-all"
                                     />
-                                    <button disabled={sending || !draft.trim()} className="h-11 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
+                                    <button disabled={sending || !draft.trim()} className="h-11 px-4 rounded-xl bg-gradient-to-r from-[#2B1820] via-[#4A2230] to-rose-700 hover:brightness-110 text-amber-100 text-xs font-bold flex items-center gap-1.5 disabled:opacity-45 shadow-sm transition-all cursor-pointer">
                                         <Send className="w-4 h-4" /> {sending ? 'Enviando...' : 'Enviar'}
                                     </button>
                                 </form>
                             ) : (
-                                <div className="p-3 border-t border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-center text-xs font-bold text-amber-800 dark:text-amber-200">
+                                <div className="p-3.5 border-t border-amber-200/80 dark:border-amber-900/50 bg-amber-50/80 dark:bg-amber-950/35 text-center text-xs font-semibold text-amber-900 dark:text-amber-200">
                                     🔒 Evento finalizado o inactivo: solo podés leer el historial, no enviar respuestas por WhatsApp.
                                 </div>
                             )}

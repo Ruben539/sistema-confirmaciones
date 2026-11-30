@@ -163,7 +163,17 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
     };
 
     if (!event) {
-        return <div className="p-12 text-center text-xs text-zinc-500">Seleccioná un evento para ver sus chats de WhatsApp.</div>;
+        return (
+            <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-sm space-y-4 max-w-lg mx-auto my-12 animate-fade-in font-sans">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50 dark:from-emerald-950/50 dark:to-amber-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-200/60 dark:border-emerald-900/40 shadow-sm">
+                    <Phone className="w-7 h-7" />
+                </div>
+                <div className="space-y-1.5">
+                    <h3 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-stone-100">Sin evento seleccionado</h3>
+                    <p className="text-xs text-stone-500 dark:text-zinc-400">Seleccioná un evento para abrir los chats de WhatsApp con tus invitados.</p>
+                </div>
+            </div>
+        );
     }
 
     const openGuest = thread?.guest || guests.find((g) => g.id === openId);
@@ -171,7 +181,8 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
     const neverContacted = openGuest && openGuest.whatsapp_status !== 'sent' && messages.length === 0;
 
     return (
-        <div className="rounded-3xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shadow-sm bg-white dark:bg-[#111b21] flex h-[calc(100vh-170px)] min-h-[520px]">
+        <div className="space-y-4 animate-fade-in font-sans">
+            <div className="rounded-3xl overflow-hidden border border-stone-200/90 dark:border-zinc-800/90 shadow-lg bg-white dark:bg-[#111b21] flex h-[calc(100vh-165px)] min-h-[540px]">
             {/* ───── Chat list ───── */}
             <div className={`w-full md:w-[360px] md:border-r border-zinc-200 dark:border-[#222d34] flex-col bg-white dark:bg-[#111b21] ${openId ? 'hidden md:flex' : 'flex'}`}>
                 <div className="h-14 px-4 flex items-center justify-between bg-[#f0f2f5] dark:bg-[#202c33]">
@@ -389,6 +400,7 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
                     </>
                 )}
             </div>
+        </div>
         </div>
     );
 }

@@ -215,45 +215,70 @@ export default function AiListAssistant({ event, showToast, onImported }) {
     };
 
     return (
-        <div className="space-y-4 animate-fade-in">
-            {/* Header */}
-            <div className="bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 rounded-3xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-xl font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                        <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> Planilla de invitados
-                    </h2>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        La lista de <strong>{event.couple_names || event.title}</strong> en el formato del sistema: pegá filas desde Excel (Ctrl+V) o subí un archivo. Corregí directamente en la planilla y luego importá.
-                    </p>
+        <div className="space-y-5 animate-fade-in font-sans">
+            {/* Editorial Hero Header */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="relative z-10 p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="space-y-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                                <FileSpreadsheet className="w-3 h-3 text-emerald-300" /> Planilla de Invitados
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 text-[10px] font-semibold">
+                                {filledRows.length} invitaciones · {people} personas
+                            </span>
+                            {errorCount > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-[10px] font-semibold">
+                                    {errorCount} con errores
+                                </span>
+                            )}
+                        </div>
+                        <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white truncate">
+                            {event.couple_names || event.title}
+                        </h2>
+                        <p className="text-xs text-stone-300/85 max-w-2xl leading-relaxed">
+                            Pegá filas desde Excel (Ctrl+V) o subí un archivo. Revisá, corregí directamente en la planilla, descargá la revisión para confirmar o importá al evento.
+                        </p>
+                    </div>
+
+                    {filledRows.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={reset}
+                            className="shrink-0 self-start lg:self-auto flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white transition-all cursor-pointer"
+                        >
+                            <RotateCcw className="w-3.5 h-3.5 text-amber-200" /> Limpiar planilla
+                        </button>
+                    )}
                 </div>
-                {filledRows.length > 0 && (
-                    <button onClick={reset} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors">
-                        <RotateCcw className="w-3.5 h-3.5" /> Limpiar planilla
-                    </button>
-                )}
             </div>
 
             {error && (
-                <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0" /> {error}
                 </div>
             )}
 
             {/* The spreadsheet: full width */}
-            <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-2 text-xs font-bold">
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">{filledRows.length} invitaciones</span>
-                        <span className="px-2.5 py-1 rounded-lg bg-teal-100 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300">{people} personas</span>
-                        {errorCount > 0 && <span className="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300">{errorCount} filas con errores (en rojo)</span>}
+            <div className="p-5 rounded-3xl bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                        <span className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60">{filledRows.length} invitaciones</span>
+                        <span className="px-3 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60">{people} personas</span>
+                        {errorCount > 0 && <span className="px-3 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60">{errorCount} filas con errores (en rojo)</span>}
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <button
+                            type="button"
                             onClick={() => gridInputRef.current?.click()}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shadow-sm transition-colors"
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B1820] hover:bg-[#3F202C] text-amber-100 text-xs font-semibold shadow-sm transition-all cursor-pointer"
                             title="Cargar un Excel en esta planilla (.xlsx, .xls, .csv)"
                         >
-                            <Upload className="w-3.5 h-3.5" /> Subir Excel
+                            <Upload className="w-3.5 h-3.5 text-amber-300" /> Subir Excel
                         </button>
                         <input
                             ref={gridInputRef}
@@ -265,16 +290,16 @@ export default function AiListAssistant({ event, showToast, onImported }) {
                         <button
                             type="button"
                             onClick={applyFillGenericCompanions}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-300 dark:border-sky-800 text-[11px] font-bold shadow-xs transition-colors"
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200/80 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 border border-stone-200/80 dark:border-zinc-700 text-xs font-semibold transition-colors cursor-pointer"
                             title="Si una invitación tiene total mayor a 1 pero no tiene nombres de acompañantes, genera 'Acompañante 1, 2...'"
                         >
-                            <Users className="w-3.5 h-3.5" /> Completar acompañantes vacíos
+                            <Users className="w-3.5 h-3.5 text-indigo-500" /> Completar acompañantes vacíos
                         </button>
                         <button
                             type="button"
                             onClick={download}
                             disabled={filledRows.length === 0}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-sm transition-colors"
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
                             title="Descarga el Excel corregido con hoja de Resumen y Observaciones para enviar a confirmar"
                         >
                             <Download className="w-3.5 h-3.5" /> Descargar Excel
@@ -283,7 +308,7 @@ export default function AiListAssistant({ event, showToast, onImported }) {
                             type="button"
                             onClick={openReviewModal}
                             disabled={filledRows.length === 0}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shadow-sm transition-colors"
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-45 text-zinc-950 text-xs font-bold shadow-sm transition-colors cursor-pointer"
                             title="Descargar la lista corregida y preparar el mensaje de WhatsApp para pedir confirmación antes de importar"
                         >
                             <Send className="w-3.5 h-3.5" /> Enviar a confirmar

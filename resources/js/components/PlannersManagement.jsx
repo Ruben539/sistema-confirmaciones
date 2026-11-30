@@ -387,143 +387,144 @@ export default function PlannersManagement({ onOpenCreateEvent, onRequestsCountC
                 </div>
             )}
 
-            {/* Header Banner */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm space-y-6">
-                <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-                    <div>
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-black uppercase tracking-wider mb-2 border border-amber-500/20">
-                            <ShieldCheck className="w-3.5 h-3.5" />
-                            <span>Módulo de Control y Aprobaciones</span>
+            {/* Editorial Hero Header Banner */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="relative z-10 p-6 sm:p-7 space-y-5">
+                    <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+                        <div className="space-y-2">
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 text-amber-200 text-[10px] font-semibold uppercase tracking-[0.18em] border border-amber-200/25">
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                <span>Control y Aprobaciones</span>
+                            </div>
+                            <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white tracking-tight">
+                                Wedding Planners, Planes & Aprobaciones
+                            </h2>
+                            <p className="text-xs text-stone-300/85 max-w-2xl">
+                                Supervisá cada organizadora registrada, los planes asignados a sus eventos y respondé en 1 clic a las solicitudes de aumento de capacidad.
+                            </p>
                         </div>
-                        <h2 className="text-2xl font-black text-zinc-900 dark:text-white flex items-center gap-2 tracking-tight">
-                            <Users className="w-7 h-7 text-amber-500" />
-                            <span>Wedding Planners, Planes & Aprobaciones</span>
-                        </h2>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-2xl">
-                            Supervisá cada organizadora registrada, los planes asignados a sus eventos y respondé en 1-click a las solicitudes de aumento de capacidad de invitados.
-                        </p>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleRefresh}
+                                disabled={refreshing}
+                                className="p-2.5 px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-stone-200 transition-all text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                title="Actualizar datos"
+                            >
+                                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-amber-300' : ''}`} />
+                                <span className="hidden sm:inline">Actualizar</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={openCreateUserModal}
+                                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-xs font-bold shadow-lg shadow-black/25 active:scale-[0.98] transition-all cursor-pointer"
+                            >
+                                <UserPlus className="w-4 h-4" />
+                                <span>Nueva Wedding Planner</span>
+                            </button>
+                        </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    {/* Module View Navigation Tabs */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
-                            onClick={handleRefresh}
-                            disabled={refreshing}
-                            className="p-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all text-xs font-bold flex items-center gap-1.5"
-                            title="Actualizar datos"
+                            type="button"
+                            onClick={() => setActiveView('planners_events')}
+                            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                                activeView === 'planners_events'
+                                    ? 'bg-amber-200 text-[#1B1015] font-bold shadow-sm'
+                                    : 'bg-white/[0.08] text-stone-300 hover:bg-white/[0.14] hover:text-white border border-white/10'
+                            }`}
                         >
-                            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-amber-500' : ''}`} />
-                            <span className="hidden sm:inline">Actualizar</span>
+                            <Heart className="w-3.5 h-3.5 text-rose-500" />
+                            <span>Planners y Eventos por Plan</span>
                         </button>
 
                         <button
-                            onClick={openCreateUserModal}
-                            className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white text-xs font-extrabold shadow-md shadow-rose-500/20 active:scale-95 transition-all"
+                            type="button"
+                            onClick={() => setActiveView('requests_inbox')}
+                            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                                activeView === 'requests_inbox'
+                                    ? 'bg-amber-400 text-[#1B1015] font-bold shadow-sm'
+                                    : 'bg-white/[0.08] text-stone-300 hover:bg-white/[0.14] hover:text-white border border-white/10'
+                            }`}
                         >
-                            <UserPlus className="w-4 h-4" />
-                            <span>+ Nueva Wedding Planner</span>
+                            <Zap className="w-3.5 h-3.5" />
+                            <span>Bandeja de Aprobaciones</span>
+                            {pendingRequests.length > 0 && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
+                                    {pendingRequests.length}
+                                </span>
+                            )}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveView('directory')}
+                            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                                activeView === 'directory'
+                                    ? 'bg-amber-200 text-[#1B1015] font-bold shadow-sm'
+                                    : 'bg-white/[0.08] text-stone-300 hover:bg-white/[0.14] hover:text-white border border-white/10'
+                            }`}
+                        >
+                            <Users className="w-3.5 h-3.5" />
+                            <span>Directorio de Cuentas</span>
                         </button>
                     </div>
                 </div>
 
-                {/* Metrics Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                    <div className="p-3.5 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/60 dark:border-rose-800/40">
-                        <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5" /> Wedding Planners
+                {/* Metrics Strip */}
+                <div className="relative z-10 border-t border-white/10 bg-black/20 px-6 sm:px-7 py-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider flex items-center gap-1">
+                            <Users className="w-3 h-3 text-rose-300" /> Wedding Planners
                         </div>
-                        <div className="text-xl font-black text-rose-700 dark:text-rose-300 mt-0.5">
-                            {plannersList.length} <span className="text-xs font-semibold text-rose-500">activas</span>
-                        </div>
-                    </div>
-
-                    <div className="p-3.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/60 dark:border-indigo-800/40">
-                        <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5" /> Eventos Asignados
-                        </div>
-                        <div className="text-xl font-black text-indigo-700 dark:text-indigo-300 mt-0.5">
-                            {totalEventsCount} <span className="text-xs font-semibold text-indigo-500">eventos</span>
+                        <div className="font-serif-luxury text-2xl font-semibold text-white mt-0.5">
+                            {plannersList.length} <span className="text-xs font-sans font-normal text-stone-400">activas</span>
                         </div>
                     </div>
 
-                    {/* Pending Requests Highlight KPI */}
-                    <div 
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-indigo-300" /> Eventos Asignados
+                        </div>
+                        <div className="font-serif-luxury text-2xl font-semibold text-white mt-0.5">
+                            {totalEventsCount} <span className="text-xs font-sans font-normal text-stone-400">eventos</span>
+                        </div>
+                    </div>
+
+                    <div
                         onClick={() => { setActiveView('requests_inbox'); setRequestFilter('pending'); }}
-                        className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                            pendingRequests.length > 0 
-                                ? 'bg-amber-500/15 border-amber-500/40 hover:bg-amber-500/20 shadow-sm' 
-                                : 'bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700/60'
-                        }`}
+                        className="cursor-pointer group"
                     >
-                        <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider flex items-center justify-between">
-                            <span className="flex items-center gap-1">
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" /> Solicitudes Pendientes
-                            </span>
-                            {pendingRequests.length > 0 && (
-                                <span className="h-2 w-2 rounded-full bg-amber-500 animate-ping" />
-                            )}
+                        <div className="text-[10px] font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                            <AlertTriangle className="w-3 h-3" /> Solicitudes Pendientes
+                            {pendingRequests.length > 0 && <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />}
                         </div>
-                        <div className="text-xl font-black text-amber-700 dark:text-amber-300 mt-0.5 flex items-center justify-between">
-                            <span>{pendingRequests.length} para aprobar</span>
+                        <div className="font-serif-luxury text-2xl font-semibold text-amber-300 mt-0.5 flex items-baseline gap-2">
+                            <span>{pendingRequests.length}</span>
                             {pendingRequests.length > 0 && (
-                                <span className="text-[10px] font-extrabold underline text-amber-700 dark:text-amber-300">
+                                <span className="text-[11px] font-sans font-semibold underline text-amber-200 group-hover:text-white">
                                     Ver bandeja →
                                 </span>
                             )}
                         </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40">
-                        <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                            <Zap className="w-3.5 h-3.5" /> Capacidad Total
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider flex items-center gap-1">
+                            <Zap className="w-3 h-3 text-emerald-300" /> Capacidad Total
                         </div>
-                        <div className="text-xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
-                            {totalSystemCapacity.toLocaleString()} <span className="text-xs font-semibold text-emerald-500">invitados</span>
+                        <div className="font-serif-luxury text-2xl font-semibold text-emerald-300 mt-0.5">
+                            {totalSystemCapacity.toLocaleString()} <span className="text-xs font-sans font-normal text-stone-400">invitados</span>
                         </div>
                     </div>
-                </div>
-
-                {/* Module View Navigation Tabs */}
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                    <button
-                        onClick={() => setActiveView('planners_events')}
-                        className={`px-4 py-2 rounded-2xl text-xs font-black transition-all flex items-center gap-2 ${
-                            activeView === 'planners_events'
-                                ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-md'
-                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-                        }`}
-                    >
-                        <Heart className="w-3.5 h-3.5 text-rose-500" />
-                        <span>💍 Planners y Eventos por Plan</span>
-                    </button>
-
-                    <button
-                        onClick={() => setActiveView('requests_inbox')}
-                        className={`px-4 py-2 rounded-2xl text-xs font-black transition-all flex items-center gap-2 ${
-                            activeView === 'requests_inbox'
-                                ? 'bg-amber-500 text-white shadow-md shadow-amber-500/20'
-                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-                        }`}
-                    >
-                        <Zap className="w-3.5 h-3.5" />
-                        <span>⚡ Bandeja de Aprobaciones</span>
-                        {pendingRequests.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white">
-                                {pendingRequests.length}
-                            </span>
-                        )}
-                    </button>
-
-                    <button
-                        onClick={() => setActiveView('directory')}
-                        className={`px-4 py-2 rounded-2xl text-xs font-black transition-all flex items-center gap-2 ${
-                            activeView === 'directory'
-                                ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-md'
-                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-                        }`}
-                    >
-                        <Users className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>👥 Directorio de Cuentas</span>
-                    </button>
                 </div>
             </div>
 

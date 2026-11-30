@@ -302,24 +302,25 @@ export default function TableDistribution({ eventId, eventTitle, event, user, sh
 
     if (!eventId) {
         return (
-            <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4 max-w-lg mx-auto my-12 animate-fade-in font-sans">
-                <div className="w-16 h-16 rounded-3xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center mx-auto border border-rose-100 dark:border-rose-900/40">
-                    <LayoutGrid className="w-8 h-8" />
+            <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-sm space-y-5 max-w-lg mx-auto my-12 animate-fade-in font-sans">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 dark:from-rose-950/50 dark:to-amber-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-200/60 dark:border-rose-900/40 shadow-sm">
+                    <LayoutGrid className="w-7 h-7" />
                 </div>
-                <div className="space-y-1">
-                    <h3 className="text-lg font-black text-zinc-900 dark:text-white">
-                        Sin Evento Seleccionado
+                <div className="space-y-1.5">
+                    <h3 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-stone-100">
+                        Sin evento seleccionado
                     </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
                         Para organizar la distribución de mesas y asignar a los invitados en el plano, primero debés seleccionar o registrar un evento.
                     </p>
                 </div>
                 {onOpenCreateEvent && (
                     <button
+                        type="button"
                         onClick={onOpenCreateEvent}
-                        className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white text-xs font-extrabold shadow-md shadow-rose-500/20 active:scale-95 transition-all inline-flex items-center gap-2"
+                        className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#2B1820] via-[#4A2230] to-rose-700 hover:brightness-110 text-amber-100 text-xs font-bold shadow-md active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
                     >
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-4 h-4 text-amber-300" />
                         <span>Crear Primer Evento</span>
                     </button>
                 )}
@@ -329,31 +330,35 @@ export default function TableDistribution({ eventId, eventTitle, event, user, sh
 
     return (
         <div className="space-y-6 animate-fade-in font-sans">
-            {/* Header & Stats Banner */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm space-y-6">
-                <div className="space-y-4">
-                    {/* Title: full width on top */}
-                    <div>
-                        <h2 className="text-xl font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                            <LayoutGrid className="w-6 h-6 text-rose-500 shrink-0" />
-                            <span>Distribución de Mesas</span>
-                        </h2>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                            Arrastrá y soltá a los invitados en sus mesas, usá la asignación rápida o cargalas desde Excel.
-                        </p>
-                    </div>
+            {/* Editorial Hero Header & Metrics */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
 
-                    {/* Toolbar: view switcher on the left, actions on the right */}
-                    <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative z-10 p-6 sm:p-7 space-y-5">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="space-y-2 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                                <LayoutGrid className="w-3 h-3" /> Distribución de Mesas
+                            </span>
+                            <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white truncate">
+                                {eventTitle || 'Plano y Mesas del Salón'}
+                            </h2>
+                            <p className="text-xs text-stone-300/85 max-w-2xl">
+                                Arrastrá y soltá a los invitados en sus mesas, usá el mapa 3D interactivo o cargá las asignaciones desde Excel.
+                            </p>
+                        </div>
+
                         {/* View Switcher: Grid vs 3D */}
-                        <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-2xl border border-zinc-200 dark:border-zinc-700">
+                        <div className="inline-flex items-center gap-1 bg-white/[0.07] p-1 rounded-2xl border border-white/15 self-start lg:self-auto shrink-0">
                             <button
                                 type="button"
                                 onClick={() => setViewMode('grid')}
-                                className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                                    viewMode === 'grid' 
-                                        ? 'bg-white dark:bg-zinc-900 text-rose-600 dark:text-rose-400 shadow-sm' 
-                                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    viewMode === 'grid'
+                                        ? 'bg-amber-200 text-[#1B1015] shadow-sm font-bold'
+                                        : 'text-stone-300 hover:text-white'
                                 }`}
                             >
                                 <Grid className="w-3.5 h-3.5" />
@@ -363,94 +368,99 @@ export default function TableDistribution({ eventId, eventTitle, event, user, sh
                             <button
                                 type="button"
                                 onClick={() => setViewMode('3d')}
-                                className={`px-3 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
-                                    viewMode === '3d' 
-                                        ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-md' 
-                                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    viewMode === '3d'
+                                        ? 'bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] text-[#1B1015] shadow-md font-bold'
+                                        : 'text-stone-300 hover:text-white'
                                 }`}
                             >
                                 <Box className="w-3.5 h-3.5" />
                                 Mapa 3D
                             </button>
                         </div>
+                    </div>
 
-                        <div className="flex flex-wrap items-center gap-2.5 lg:ml-auto">
+                    {/* Action Toolbar */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                         {isAdmin && (
                             <button
+                                type="button"
                                 onClick={() => setIsTableTentsOpen(true)}
                                 title="Imprimir carteles de mesa triangulares (3D con base) para centros de mesa"
-                                className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-xs font-bold transition-all border border-amber-200/80 dark:border-amber-800 shadow-xs"
+                                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 text-xs font-semibold transition-all border border-amber-300/25 cursor-pointer"
                             >
-                                <Box className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                                <Box className="w-4 h-4 text-amber-300" />
                                 <span>Carteles de Mesa (3D)</span>
                             </button>
                         )}
 
                         <button
+                            type="button"
                             onClick={() => setIsTableExcelOpen(true)}
                             title="Descargar la lista con sus mesas y subir el Excel para crear y asignar mesas"
-                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-xs font-bold transition-all border border-emerald-200/80 dark:border-emerald-800"
+                            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 text-xs font-semibold transition-all border border-emerald-400/25 cursor-pointer"
                         >
-                            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                            <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
                             <span>Mesas por Excel</span>
                         </button>
 
                         <button
+                            type="button"
                             onClick={() => setIsExportOpen(true)}
                             title="Plano, lista de ubicación, catering, recepción y Excel"
-                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 text-xs font-bold transition-all border border-zinc-200 dark:border-zinc-700"
+                            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold transition-all border border-white/15 cursor-pointer"
                         >
-                            <Printer className="w-4 h-4 text-rose-500" />
+                            <Printer className="w-4 h-4 text-rose-300" />
                             <span>Exportar / Imprimir</span>
                         </button>
 
                         <button
+                            type="button"
                             onClick={handleAutoCreateTables}
                             title="Crear mesas automáticamente si los invitados ya tienen números de mesa ingresados"
-                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 text-xs font-bold transition-all border border-zinc-200 dark:border-zinc-700"
+                            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold transition-all border border-white/15 cursor-pointer"
                         >
-                            <Sparkles className="w-4 h-4 text-amber-500" />
+                            <Sparkles className="w-4 h-4 text-amber-300" />
                             <span>Auto-Detectar Mesas</span>
                         </button>
 
                         <button
+                            type="button"
                             onClick={openAddTableModal}
-                            className="flex items-center gap-1.5 px-5 py-2.5 rounded-2xl border border-transparent bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white text-xs font-extrabold transition-all shadow-md active:scale-95"
+                            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-xs font-bold transition-all shadow-md active:scale-[0.98] sm:ml-auto cursor-pointer"
                         >
                             <Plus className="w-4 h-4" />
                             <span>Crear Nueva Mesa</span>
                         </button>
-                        </div>
                     </div>
                 </div>
 
-                {/* Metrics */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                    <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-700/60">
-                        <div className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Total Mesas</div>
-                        <div className="text-xl font-black text-zinc-900 dark:text-white mt-0.5">{stats.total_tables || 0} {stats.total_tables === 1 ? 'mesa' : 'mesas'}</div>
-                    </div>
-
-                    <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-700/60">
-                        <div className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Asientos Asignados</div>
-                        <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                            {stats.assigned_passes || 0} / {stats.total_capacity || 0}
+                {/* Metrics Strip */}
+                <div className="relative z-10 border-t border-white/10 bg-black/20 px-6 sm:px-7 py-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Total Mesas</div>
+                        <div className="font-serif-luxury text-2xl font-semibold text-white mt-0.5">
+                            {stats.total_tables || 0} <span className="text-xs font-sans font-normal text-stone-400">{stats.total_tables === 1 ? 'mesa' : 'mesas'}</span>
                         </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-700/60">
-                        <div className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Sin Mesa Asignada</div>
-                        <div className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
-                            {stats.unassigned_passes || 0} {stats.unassigned_passes === 1 ? 'persona' : 'personas'}
-                        </div>
-                        <div className="text-[11px] font-semibold text-zinc-500 mt-0.5">
-                            {unassigned.length} {unassigned.length === 1 ? 'invitación' : 'invitaciones'}
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Asientos Asignados</div>
+                        <div className="font-serif-luxury text-2xl font-semibold text-emerald-300 mt-0.5">
+                            {stats.assigned_passes || 0} <span className="text-sm text-stone-400">/ {stats.total_capacity || 0}</span>
                         </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-700/60">
-                        <div className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Ocupación Total</div>
-                        <div className="text-xl font-black text-rose-500 mt-0.5">
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Sin Mesa Asignada</div>
+                        <div className="font-serif-luxury text-2xl font-semibold text-amber-300 mt-0.5">
+                            {stats.unassigned_passes || 0} <span className="text-xs font-sans font-normal text-stone-400">pers. ({unassigned.length} inv.)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Ocupación Total</div>
+                        <div className="font-serif-luxury text-2xl font-semibold text-rose-300 mt-0.5">
                             {stats.total_capacity > 0 ? Math.round((stats.assigned_passes / stats.total_capacity) * 100) : 0}%
                         </div>
                     </div>

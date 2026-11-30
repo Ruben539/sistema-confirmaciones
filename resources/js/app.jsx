@@ -463,7 +463,7 @@ function Dashboard({ user, onLogout }) {
     }
 
     return (
-        <div className="min-h-screen w-full bg-slate-50 dark:bg-zinc-950 text-zinc-900 dark:text-white font-sans antialiased flex transition-colors duration-200">
+        <div className="min-h-screen w-full bg-[#FAF7F4] dark:bg-[#0B0809] text-stone-900 dark:text-stone-100 font-sans antialiased flex transition-colors duration-200">
             {/* Sidebar Navigation */}
             <Sidebar
                 user={user}
@@ -663,42 +663,134 @@ function Dashboard({ user, onLogout }) {
                         />
                     ) : activeTab === 'guests' ? (
                         !activeEvent ? (
-                            <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4 max-w-lg mx-auto my-12 animate-fade-in font-sans">
-                                <div className="w-16 h-16 rounded-3xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center mx-auto border border-rose-100 dark:border-rose-900/40">
-                                    <Users className="w-8 h-8" />
+                            <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-sm space-y-5 max-w-lg mx-auto my-12 animate-fade-in font-sans">
+                                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 dark:from-rose-950/50 dark:to-amber-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-200/60 dark:border-rose-900/40 shadow-sm">
+                                    <Users className="w-7 h-7" />
                                 </div>
-                                <div className="space-y-1">
-                                    <h3 className="text-lg font-black text-zinc-900 dark:text-white">
-                                        Sin Evento Seleccionado
+                                <div className="space-y-1.5">
+                                    <h3 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-stone-100">
+                                        Sin evento seleccionado
                                     </h3>
-                                    <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
+                                    <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
                                         Para gestionar invitados, importar listas y enviar confirmaciones por WhatsApp, primero debés seleccionar un evento asignado.
                                     </p>
                                 </div>
                                 {user?.role === 'admin' ? (
                                     <button
+                                        type="button"
                                         onClick={() => { setEditingEvent(null); setIsCreateEventModalOpen(true); }}
-                                        className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white text-xs font-extrabold shadow-md shadow-rose-500/20 active:scale-95 transition-all inline-flex items-center gap-2"
+                                        className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#2B1820] via-[#4A2230] to-rose-700 hover:brightness-110 text-amber-100 text-xs font-bold shadow-md active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
                                     >
-                                        <Plus className="w-4 h-4" />
+                                        <Plus className="w-4 h-4 text-amber-300" />
                                         <span>Crear Primer Evento</span>
                                     </button>
                                 ) : (
-                                    <div className="p-3.5 bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl text-xs text-zinc-500 dark:text-zinc-400 font-medium max-w-sm mx-auto border border-zinc-200/60 dark:border-zinc-700/60">
+                                    <div className="p-4 bg-stone-50 dark:bg-zinc-900/70 rounded-2xl text-xs text-stone-500 dark:text-zinc-400 font-medium max-w-sm mx-auto border border-stone-200/70 dark:border-zinc-800">
                                         Actualmente no tenés ningún evento activo asignado. El Administrador dará de alta y te asignará tus eventos correspondientes según tu plan.
                                     </div>
                                 )}
                             </div>
-                        ) : (
+                        ) : (() => {
+                            const totalPeople = guests.reduce((sum, g) => sum + Math.max(1, (g.adults || 0) + (g.youth || 0) + (g.children || 0)), 0);
+                            const confirmedInv = guests.filter(g => ['confirmed', 'attended'].includes(g.status)).length;
+                            const pendingInv = guests.filter(g => g.status === 'pending').length;
+                            const declinedInv = guests.filter(g => g.status === 'declined').length;
+                            const sentInv = guests.filter(g => g.whatsapp_status === 'sent').length;
+                            const assignedTables = guests.filter(g => Boolean(g.table_number)).length;
+                            const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(activeEvent?.event_date || '');
+                            const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+                            const formattedDate = dateMatch ? `${parseInt(dateMatch[3], 10)} ${months[parseInt(dateMatch[2], 10) - 1] || dateMatch[2]} ${dateMatch[1]}` : null;
+
+                            return (
                             <div className="space-y-6 animate-fade-in">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800/80 p-6 rounded-3xl shadow-xl">
-                                    <div className="space-y-1">
-                                        <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight">
-                                            Lista de Invitados — <span className="text-rose-500">{activeEvent?.couple_names || activeEvent?.title}</span>
-                                        </h2>
-                                        <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                                            {guests.length} {guests.length === 1 ? 'invitado registrado' : 'invitados registrados'} para este evento.
-                                        </p>
+                                {/* Editorial Hero Banner for Lista de Invitados */}
+                                <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                                    <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                                    <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                                    <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                                    <div className="relative z-10 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                                        <div className="space-y-2.5 min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                                                    <Users className="w-3 h-3" /> Lista de Invitados
+                                                </span>
+                                                {(isHostess || !isEventActive) && (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-stone-300 text-[10px] font-semibold">
+                                                        Solo lectura
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <h2 className="font-serif-luxury text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-tight truncate">
+                                                {activeEvent?.couple_names || activeEvent?.title}
+                                            </h2>
+
+                                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-300/85">
+                                                {formattedDate && (
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <Calendar className="w-3.5 h-3.5 text-amber-300/80" />
+                                                        <span>{formattedDate}</span>
+                                                    </span>
+                                                )}
+                                                {activeEvent?.location && (
+                                                    <span className="inline-flex items-center gap-1.5 truncate max-w-sm">
+                                                        <MapPin className="w-3.5 h-3.5 text-rose-300/80 shrink-0" />
+                                                        <span className="truncate">{activeEvent.location}</span>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Compact Editorial Count Pill */}
+                                        <div className="flex items-center gap-5 bg-white/[0.06] backdrop-blur-sm px-5 py-3 rounded-2xl border border-amber-200/15 self-start lg:self-auto shrink-0">
+                                            <div className="text-right">
+                                                <div className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white leading-none">
+                                                    {guests.length}
+                                                </div>
+                                                <div className="text-[11px] text-stone-300/80 font-medium mt-1">
+                                                    {guests.length === 1 ? 'Invitación' : 'Invitaciones'}
+                                                </div>
+                                            </div>
+                                            <div className="h-9 w-px bg-white/15" />
+                                            <div>
+                                                <div className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-amber-200 leading-none">
+                                                    {totalPeople}
+                                                </div>
+                                                <div className="text-[11px] text-stone-300/80 font-medium mt-1">
+                                                    {totalPeople === 1 ? 'Persona' : 'Personas'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Live Summary Strip */}
+                                    <div className="relative z-10 border-t border-white/10 bg-black/20 px-6 sm:px-8 py-3 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                                            <span className="text-stone-400">Confirmados:</span>
+                                            <strong className="text-white font-semibold">{confirmedInv}</strong>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-amber-300 shrink-0" />
+                                            <span className="text-stone-400">Pendientes:</span>
+                                            <strong className="text-white font-semibold">{pendingInv}</strong>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+                                            <span className="text-stone-400">Rechazados:</span>
+                                            <strong className="text-white font-semibold">{declinedInv}</strong>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-violet-400 shrink-0" />
+                                            <span className="text-stone-400">Enviados WA:</span>
+                                            <strong className="text-white font-semibold">{sentInv}</strong>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                                            <span className="text-stone-400">Con mesa:</span>
+                                            <strong className="text-white font-semibold">{assignedTables}</strong>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -722,7 +814,8 @@ function Dashboard({ user, onLogout }) {
                                     onMergeGuests={handleMergeGuests}
                                 />
                             </div>
-                        )
+                            );
+                        })()
                     ) : (
                         <>
                             {/* Role Banner / Admin Notification */}

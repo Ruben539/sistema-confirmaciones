@@ -115,61 +115,75 @@ export default function AppReleases({ user, showToast, onReleasesChanged }) {
     };
 
     return (
-        <div className="space-y-6 animate-fade-in">
-            <div className="bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-xl space-y-1">
-                <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                    <Smartphone className="w-5 h-5 text-rose-500" /> Aplicación
-                </h2>
-                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 max-w-2xl">
-                    Wedding Check para Android: recepción de invitados con escaneo de QR, lista de invitados y timeline del evento.
-                </p>
+        <div className="space-y-6 animate-fade-in font-sans">
+            {/* Editorial Hero Header */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="relative z-10 p-6 sm:p-7 space-y-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                        <Smartphone className="w-3 h-3" /> App Móvil Android
+                    </span>
+                    <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                        Wedding Check
+                    </h2>
+                    <p className="text-xs text-stone-300/85 max-w-2xl leading-relaxed">
+                        Recepción de invitados con escaneo de QR, lista de invitados en tiempo real y timeline del evento desde tu celular Android.
+                    </p>
+                </div>
             </div>
 
             {/* Current version */}
             {loading ? (
-                <div className="p-12 text-center text-xs text-zinc-500">Cargando...</div>
+                <div className="p-12 text-center text-xs text-stone-500">Cargando...</div>
             ) : !latest ? (
-                <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 space-y-2">
-                    <Smartphone className="w-8 h-8 mx-auto text-zinc-400" />
-                    <p className="font-bold text-zinc-800 dark:text-zinc-200 text-sm">Todavía no hay una versión publicada</p>
+                <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 text-xs text-stone-500 dark:text-zinc-400 space-y-3">
+                    <div className="w-14 h-14 rounded-2xl bg-stone-100 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 flex items-center justify-center mx-auto">
+                        <Smartphone className="w-6 h-6 text-stone-400" />
+                    </div>
+                    <p className="font-serif-luxury font-semibold text-stone-900 dark:text-stone-100 text-lg">Todavía no hay una versión publicada</p>
                     <p>{isAdmin ? 'Subí el primer APK desde el formulario de abajo.' : 'Cuando el administrador la publique, vas a poder descargarla desde acá.'}</p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div className="lg:col-span-2 p-6 rounded-3xl bg-gradient-to-br from-rose-500 to-amber-500 text-white shadow-xl space-y-4">
-                        <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-white/80">
-                            <Sparkles className="w-4 h-4" /> Última versión
+                    <div className="lg:col-span-2 relative overflow-hidden p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-[#3A1E2A] via-[#26141C] to-[#160C10] text-white border border-amber-200/20 shadow-xl space-y-4">
+                        <div className="pointer-events-none absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-amber-400/15 blur-3xl" />
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold uppercase tracking-[0.18em]">
+                            <Sparkles className="w-3.5 h-3.5" /> Última versión disponible
                         </div>
                         <div>
-                            <div className="text-3xl font-black">Versión {latest.version}</div>
-                            <div className="text-xs text-white/85 mt-1">
+                            <div className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-white">Versión {latest.version}</div>
+                            <div className="text-xs text-stone-300/85 mt-1">
                                 Publicada el {formatDate(latest.created_at)} · {formatSize(latest.file_size)}
                             </div>
                         </div>
                         {latest.notes && (
-                            <div className="p-3 rounded-2xl bg-white/15 text-xs leading-relaxed whitespace-pre-line">
+                            <div className="p-4 rounded-2xl bg-white/[0.06] border border-white/10 text-xs text-stone-200 leading-relaxed whitespace-pre-line">
                                 {latest.notes}
                             </div>
                         )}
                         <button
+                            type="button"
                             onClick={handleDownload}
-                            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-rose-600 hover:bg-rose-50 text-sm font-black shadow-lg"
+                            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-sm font-bold shadow-lg transition-all active:scale-[0.98] cursor-pointer"
                         >
-                            <Download className="w-5 h-5" /> Descargar APK
+                            <Download className="w-4 h-4" /> Descargar APK
                         </button>
                     </div>
 
-                    <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
-                        <div className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                            <Info className="w-4 h-4 text-blue-500" /> Cómo instalarla
+                    <div className="p-6 rounded-3xl bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 shadow-sm space-y-3.5">
+                        <div className="font-serif-luxury text-lg font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                            <Info className="w-4 h-4 text-amber-600 dark:text-amber-300" /> Cómo instalarla
                         </div>
-                        <ol className="list-decimal pl-4 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
+                        <ol className="list-decimal pl-4 space-y-2 text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
                             <li>Abrí esta página desde el <strong>celular Android</strong> e iniciá sesión.</li>
                             <li>Tocá <strong>Descargar APK</strong>.</li>
                             <li>Abrí el archivo descargado. Si Android lo pide, permití <strong>instalar apps de esta fuente</strong>.</li>
                             <li>Ingresá con tu mismo usuario y contraseña del sistema.</li>
                         </ol>
-                        <p className="text-[11px] text-zinc-400">Para actualizar, descargá la nueva versión e instalala encima: no se pierden los datos.</p>
+                        <p className="text-[11px] text-stone-400 dark:text-zinc-500">Para actualizar, descargá la nueva versión e instalala encima: no se pierden los datos.</p>
                     </div>
                 </div>
             )}
@@ -177,38 +191,38 @@ export default function AppReleases({ user, showToast, onReleasesChanged }) {
             {/* Admin: upload + history */}
             {isAdmin && (
                 <>
-                    <form onSubmit={handleUpload} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 space-y-4 shadow-sm">
-                        <div className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                    <form onSubmit={handleUpload} className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl p-6 space-y-4 shadow-sm">
+                        <div className="font-serif-luxury text-lg font-semibold text-stone-900 dark:text-white flex items-center gap-2">
                             <ShieldCheck className="w-4 h-4 text-amber-500" /> Publicar nueva versión
                         </div>
-                        <p className="text-xs text-zinc-500 -mt-2">
+                        <p className="text-xs text-stone-500 dark:text-zinc-400 -mt-2">
                             El APK se sube directo a Google Drive (carpeta privada “Wedding Check - App”): no ocupa espacio en el servidor y no tiene límite de tamaño de subida.
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div className="sm:col-span-2">
-                                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Archivo APK</label>
-                                <button type="button" onClick={() => fileRef.current?.click()} className={`${inputClass} flex items-center gap-2 text-left`}>
-                                    <FileUp className="w-4 h-4 text-zinc-400 shrink-0" />
+                                <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Archivo APK</label>
+                                <button type="button" onClick={() => fileRef.current?.click()} className={`${inputClass} flex items-center gap-2 text-left cursor-pointer`}>
+                                    <FileUp className="w-4 h-4 text-stone-400 shrink-0" />
                                     <span className="truncate">{file ? `${file.name} · ${formatSize(file.size)}` : 'Elegir archivo .apk'}</span>
                                 </button>
                                 <input ref={fileRef} type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Versión</label>
+                                <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Versión</label>
                                 <input required value={version} onChange={(e) => setVersion(e.target.value)} className={inputClass} placeholder="1.2.0" />
                             </div>
                             <div className="sm:col-span-3">
-                                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Novedades (las ven las planners)</label>
+                                <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Novedades (las ven las planners)</label>
                                 <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="• Acreditación sincronizada entre varias puertas&#10;• Historial de movimientos por invitado" />
                             </div>
                         </div>
 
                         {progress !== null && (
                             <div className="space-y-1">
-                                <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                                    <div className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all" style={{ width: `${progress}%` }} />
+                                <div className="h-2 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
+                                    <div className="h-full bg-gradient-to-r from-[#2B1820] via-rose-500 to-amber-400 transition-all" style={{ width: `${progress}%` }} />
                                 </div>
-                                <div className="text-[11px] text-zinc-500 font-bold">
+                                <div className="text-[11px] text-stone-500 font-semibold">
                                     {progress < 100 ? `Subiendo a Google Drive... ${progress}%` : 'Verificando el archivo...'}
                                 </div>
                             </div>
@@ -216,23 +230,23 @@ export default function AppReleases({ user, showToast, onReleasesChanged }) {
                         {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
 
                         <div className="flex justify-end">
-                            <button disabled={!file || !version.trim() || progress !== null} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black disabled:opacity-50">
+                            <button disabled={!file || !version.trim() || progress !== null} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#2B1820] via-[#4A2230] to-rose-700 hover:brightness-110 text-amber-100 text-xs font-bold disabled:opacity-45 cursor-pointer">
                                 <Upload className="w-4 h-4" /> Publicar versión
                             </button>
                         </div>
                     </form>
 
                     {releases.length > 0 && (
-                        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden">
-                            <div className="px-6 py-4 text-sm font-black text-zinc-900 dark:text-white border-b border-zinc-100 dark:border-zinc-800">Historial de versiones</div>
-                            <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        <div className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl overflow-hidden shadow-sm">
+                            <div className="px-6 py-4 font-serif-luxury text-base font-semibold text-stone-900 dark:text-white border-b border-stone-100 dark:border-zinc-800/80">Historial de versiones</div>
+                            <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
                                 {releases.map((r, i) => (
-                                    <div key={r.id} className="px-6 py-3 flex items-center justify-between gap-3 text-xs">
+                                    <div key={r.id} className="px-6 py-3.5 flex items-center justify-between gap-3 text-xs">
                                         <div>
-                                            <div className="font-black text-zinc-900 dark:text-white">
-                                                {r.version} {i === 0 && <span className="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">ACTUAL</span>}
+                                            <div className="font-bold text-stone-900 dark:text-white">
+                                                {r.version} {i === 0 && <span className="ml-1.5 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">ACTUAL</span>}
                                             </div>
-                                            <div className="text-zinc-500">
+                                            <div className="text-stone-500 dark:text-zinc-400">
                                                 {formatDate(r.created_at)} · {formatSize(r.file_size)} · {r.downloads} {r.downloads === 1 ? 'descarga' : 'descargas'}
                                                 {r.uploaded_by ? ` · ${r.uploaded_by}` : ''}
                                             </div>

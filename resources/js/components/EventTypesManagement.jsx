@@ -187,31 +187,34 @@ export default function EventTypesManagement({ showToast }) {
 
     return (
         <div className="space-y-6 animate-fade-in font-sans pb-16">
-            {/* Header & Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                        <div className="p-2.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-2xl">
-                            <Tag className="w-5 h-5" />
-                        </div>
-                        <div>
-                            <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                                Tipos de Eventos
-                                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-                                    {types.length} categorías
-                                </span>
-                            </h2>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                                Administrá la lista de tipos de eventos disponibles para asignar al crear un nuevo evento.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+            {/* Editorial Hero Header */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
 
-                <div className="flex items-center gap-2">
+                <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                                <Tag className="w-3 h-3" /> Catálogo de Eventos
+                            </span>
+                            <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-stone-200 text-[10px] font-semibold">
+                                {types.length} categorías
+                            </span>
+                        </div>
+                        <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white tracking-tight">
+                            Tipos de Eventos
+                        </h2>
+                        <p className="text-xs text-stone-300/85 max-w-2xl">
+                            Administrá las categorías disponibles para asignar al crear nuevos eventos.
+                        </p>
+                    </div>
+
                     <button
+                        type="button"
                         onClick={openCreateModal}
-                        className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white text-xs font-black shadow-lg shadow-amber-500/20 active:scale-95 transition-all inline-flex items-center gap-2"
+                        className="px-5 py-3 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-xs font-bold shadow-lg shadow-black/25 active:scale-[0.98] transition-all inline-flex items-center gap-2 shrink-0 self-start sm:self-center cursor-pointer"
                     >
                         <Plus className="w-4 h-4" />
                         <span>Nuevo Tipo de Evento</span>
@@ -220,29 +223,29 @@ export default function EventTypesManagement({ showToast }) {
             </div>
 
             {/* Search & Stats Bar */}
-            <div className="flex items-center justify-between gap-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 rounded-2xl shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 p-4 rounded-2xl shadow-sm">
                 <div className="relative w-full sm:w-72">
-                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                     <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Buscar por nombre, código..."
-                        className="w-full text-xs rounded-xl border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white pl-9 pr-3 py-2 font-medium outline-none focus:ring-2 focus:ring-amber-500"
+                        className="w-full text-xs rounded-xl border border-stone-200 dark:border-zinc-700/80 bg-stone-50 dark:bg-zinc-900 text-stone-900 dark:text-white pl-9 pr-3 py-2 font-medium outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400"
                     />
                 </div>
 
-                <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                    Mostrando <strong className="text-zinc-900 dark:text-white">{filteredTypes.length}</strong> de {types.length} tipos
+                <div className="text-xs font-medium text-stone-500 dark:text-zinc-400">
+                    Mostrando <strong className="text-stone-900 dark:text-white">{filteredTypes.length}</strong> de {types.length} tipos
                 </div>
             </div>
 
             {/* Table of Event Types */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-sm overflow-hidden">
+            <div className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                         <thead>
-                            <tr className="border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-extrabold text-[10px]">
+                            <tr className="border-b border-stone-200/70 dark:border-zinc-800 bg-stone-50/90 dark:bg-zinc-900/90 text-stone-500 dark:text-zinc-400 uppercase tracking-wider font-semibold text-[11px]">
                                 <th className="py-3.5 px-4 w-16 text-center">Ícono</th>
                                 <th className="py-3.5 px-4">Nombre & Descripción</th>
                                 <th className="py-3.5 px-4">Código (Slug)</th>

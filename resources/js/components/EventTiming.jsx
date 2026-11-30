@@ -332,21 +332,21 @@ export default function EventTiming({ eventId, event, showToast, user }) {
 
     if (!eventId) {
         return (
-            <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4 max-w-lg mx-auto my-12 animate-fade-in font-sans">
-                <div className="w-16 h-16 rounded-3xl bg-emerald-50 dark:bg-emerald-950/40 text-[#2d4a3e] dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-100 dark:border-emerald-900/40">
-                    <Clock className="w-8 h-8" />
+            <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-sm space-y-5 max-w-lg mx-auto my-12 animate-fade-in font-sans">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 dark:from-rose-950/50 dark:to-amber-950/40 text-rose-600 dark:text-amber-300 flex items-center justify-center mx-auto border border-rose-200/60 dark:border-rose-900/40 shadow-sm">
+                    <Clock className="w-7 h-7" />
                 </div>
-                <div className="space-y-1">
-                    <h3 className="text-lg font-black text-zinc-900 dark:text-white">
-                        Sin Evento Seleccionado
+                <div className="space-y-1.5">
+                    <h3 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-stone-100">
+                        Sin evento seleccionado
                     </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
                         Para cargar o visualizar el cronograma (timing) minuto a minuto, primero debés tener un evento activo asignado por el Administrador.
                     </p>
                 </div>
                 {user?.role === 'admin' && (
-                    <div className="pt-2">
-                        <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <div className="pt-1">
+                        <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                             Creá o asigná un evento desde el panel superior para comenzar.
                         </p>
                     </div>
@@ -361,7 +361,7 @@ export default function EventTiming({ eventId, event, showToast, user }) {
     return (
         <div className="space-y-6 animate-fade-in font-sans pb-16">
             {!isEventActive && user?.role === 'planner' && (
-                <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-200 p-4 rounded-2xl flex items-center gap-3 text-xs font-medium print:hidden">
+                <div className="bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/50 text-amber-900 dark:text-amber-200 p-4 rounded-2xl flex items-center gap-3 text-xs font-medium print:hidden">
                     <AlertCircle className="w-5 h-5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                     <span>
                         <strong>Evento inactivo o finalizado:</strong> Este evento se encuentra en modo sólo lectura. No podés subir nuevos archivos ni modificar el timing.
@@ -369,106 +369,125 @@ export default function EventTiming({ eventId, event, showToast, user }) {
                 </div>
             )}
 
-            {/* Header & Control Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm print:hidden">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <div className="p-2 rounded-xl bg-[#2d4a3e]/10 text-[#2d4a3e] dark:bg-emerald-500/20 dark:text-emerald-400">
-                            <Clock className="w-5 h-5" />
+            {/* Editorial Hero Header & Control Bar */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden print:hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="relative z-10 p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="space-y-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                                <Clock className="w-3 h-3" /> Timing del Evento
+                            </span>
+                            {totalCount > 0 && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 text-[10px] font-semibold">
+                                    {completedCount}/{totalCount} completados ({progressPct}%)
+                                </span>
+                            )}
                         </div>
-                        <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight">
-                            Timing del Evento — <span className="text-[#2d4a3e] dark:text-emerald-400">{event?.couple_names || event?.title}</span>
+                        <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white truncate">
+                            {event?.couple_names || event?.title}
                         </h2>
+                        <p className="text-xs text-stone-300/85 max-w-2xl">
+                            Cronograma minuto a minuto de coordinación y proveedores. Subí un Word (.docx), PDF o pegá el texto directamente.
+                        </p>
                     </div>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                        Cronograma minuto a minuto de coordinación y proveedores. Subí un Word (.docx), PDF o pegá el texto.
-                    </p>
-                </div>
 
-                {/* Main Action Buttons */}
-                <div className="flex items-center gap-2 flex-wrap">
-                    {canEdit && (
-                        <>
-                            <button
-                                onClick={() => setUploadModalOpen(true)}
-                                className="px-3.5 py-2 rounded-2xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-all inline-flex items-center gap-2 shadow-sm"
-                                title="Subir archivo Word o PDF"
-                            >
-                                <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                                <span>Subir Word / PDF</span>
-                            </button>
+                    {/* Main Action Buttons */}
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        {canEdit && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setUploadModalOpen(true)}
+                                    className="px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white text-xs font-semibold transition-all inline-flex items-center gap-2 cursor-pointer"
+                                    title="Subir archivo Word o PDF"
+                                >
+                                    <Upload className="w-4 h-4 text-emerald-300" />
+                                    <span>Subir Word / PDF</span>
+                                </button>
 
-                            <button
-                                onClick={() => setPasteModalOpen(true)}
-                                className="px-3.5 py-2 rounded-2xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-all inline-flex items-center gap-2 shadow-sm"
-                                title="Pegar texto directo desde WhatsApp o notas"
-                            >
-                                <FileText className="w-4 h-4 text-blue-500" />
-                                <span>Pegar Texto</span>
-                            </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPasteModalOpen(true)}
+                                    className="px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white text-xs font-semibold transition-all inline-flex items-center gap-2 cursor-pointer"
+                                    title="Pegar texto directo desde WhatsApp o notas"
+                                >
+                                    <FileText className="w-4 h-4 text-sky-300" />
+                                    <span>Pegar Texto</span>
+                                </button>
 
-                            <button
-                                onClick={() => openItemModal()}
-                                className="px-3.5 py-2 rounded-2xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-all inline-flex items-center gap-2 shadow-sm"
-                            >
-                                <Plus className="w-4 h-4 text-amber-500" />
-                                <span>+ Agregar Hito</span>
-                            </button>
-                        </>
-                    )}
+                                <button
+                                    type="button"
+                                    onClick={() => openItemModal()}
+                                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-xs font-bold transition-all inline-flex items-center gap-1.5 shadow-md cursor-pointer"
+                                >
+                                    <Plus className="w-4 h-4" />
+                                    <span>Agregar Hito</span>
+                                </button>
+                            </>
+                        )}
 
-                    <button
-                        onClick={() => window.print()}
-                        className="p-2 rounded-2xl border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-bold transition-all shadow-sm"
-                        title="Imprimir o guardar como PDF"
-                    >
-                        <Printer className="w-4 h-4" />
-                    </button>
-
-                    {dirty && canEdit && (
                         <button
-                            onClick={() => handleSave()}
-                            disabled={saving}
-                            className="px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-[#2d4a3e] hover:from-emerald-700 hover:to-[#22382f] text-white text-xs font-black shadow-lg shadow-emerald-600/20 active:scale-95 transition-all inline-flex items-center gap-2 animate-pulse"
+                            type="button"
+                            onClick={() => window.print()}
+                            className="p-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-stone-200 hover:text-white text-xs font-bold transition-all cursor-pointer"
+                            title="Imprimir o guardar como PDF"
                         >
-                            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                            <span>Guardar Cambios</span>
+                            <Printer className="w-4 h-4" />
                         </button>
-                    )}
+
+                        {dirty && canEdit && (
+                            <button
+                                type="button"
+                                onClick={() => handleSave()}
+                                disabled={saving}
+                                className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-lg shadow-emerald-600/25 active:scale-[0.98] transition-all inline-flex items-center gap-2 animate-pulse cursor-pointer"
+                            >
+                                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                                <span>Guardar Cambios</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
             {/* Quick Stats & Live Progress Bar on the Day of Event */}
             {items.length > 0 && (
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 rounded-2xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden">
-                    <div className="flex items-center gap-4 w-full sm:w-auto">
-                        <div className="relative">
-                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <div className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 p-4 rounded-2xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden">
+                    <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                        <div className="relative flex-1 sm:flex-none">
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                             <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Buscar en el timing..."
-                                className="w-full sm:w-64 text-xs rounded-xl border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white pl-8 pr-3 py-2 font-medium outline-none focus:ring-2 focus:ring-emerald-500"
+                                className="w-full sm:w-64 text-xs rounded-xl border border-stone-200 dark:border-zinc-700/80 bg-stone-50 dark:bg-zinc-900 text-stone-900 dark:text-white pl-8 pr-3 py-2 font-medium outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400"
                             />
                         </div>
 
-                        <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl text-xs font-bold">
+                        <div className="inline-flex items-center gap-1 bg-stone-100/80 dark:bg-zinc-900 border border-stone-200/70 dark:border-zinc-800 p-1 rounded-xl text-xs font-semibold">
                             <button
+                                type="button"
                                 onClick={() => setStatusFilter('all')}
-                                className={`px-2.5 py-1 rounded-lg transition-colors ${statusFilter === 'all' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'}`}
+                                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${statusFilter === 'all' ? 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015] shadow-xs' : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'}`}
                             >
                                 Todos ({totalCount})
                             </button>
                             <button
+                                type="button"
                                 onClick={() => setStatusFilter('pending')}
-                                className={`px-2.5 py-1 rounded-lg transition-colors ${statusFilter === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'}`}
+                                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${statusFilter === 'pending' ? 'bg-amber-500 text-white shadow-xs' : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'}`}
                             >
                                 Pendientes ({totalCount - completedCount})
                             </button>
                             <button
+                                type="button"
                                 onClick={() => setStatusFilter('completed')}
-                                className={`px-2.5 py-1 rounded-lg transition-colors ${statusFilter === 'completed' ? 'bg-emerald-600 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'}`}
+                                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${statusFilter === 'completed' ? 'bg-emerald-600 text-white shadow-xs' : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'}`}
                             >
                                 Completados ({completedCount})
                             </button>
@@ -477,13 +496,13 @@ export default function EventTiming({ eventId, event, showToast, user }) {
 
                     {/* Progress Bar */}
                     <div className="flex items-center gap-3 w-full sm:w-72">
-                        <div className="flex-1 bg-zinc-100 dark:bg-zinc-800 h-2.5 rounded-full overflow-hidden">
-                            <div 
-                                className="bg-gradient-to-r from-emerald-500 to-[#2d4a3e] h-full rounded-full transition-all duration-500"
+                        <div className="flex-1 bg-stone-200/80 dark:bg-zinc-800 h-2.5 rounded-full overflow-hidden">
+                            <div
+                                className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500"
                                 style={{ width: `${progressPct}%` }}
                             />
                         </div>
-                        <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                             {completedCount}/{totalCount} ({progressPct}%)
                         </span>
                     </div>

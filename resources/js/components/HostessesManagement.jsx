@@ -115,47 +115,58 @@ export default function HostessesManagement({ user, events = [], showToast }) {
     };
 
     return (
-        <div className="space-y-6 animate-fade-in">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-xl">
-                <div className="space-y-1">
-                    <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                        <Users className="w-5 h-5 text-rose-500" /> Anfitrionas
-                    </h2>
-                    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 max-w-2xl">
-                        Personas que trabajan en la puerta de tus eventos. Cada una ingresa con su usuario a la app y a la web,
-                        y solo ve la lista de invitados de los eventos que le asignes: acredita ingresos, cambia mesas y da altas en puerta.
-                    </p>
+        <div className="space-y-6 animate-fade-in font-sans">
+            {/* Editorial Hero Header */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
+
+                <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                    <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                            <Users className="w-3 h-3" /> Equipo de Recepción
+                        </span>
+                        <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                            Anfitrionas
+                        </h2>
+                        <p className="text-xs text-stone-300/85 max-w-2xl leading-relaxed">
+                            Personas que trabajan en la puerta de tus eventos. Cada una ingresa con su usuario a la app y a la web,
+                            y solo ve la lista de invitados de los eventos que le asignes: acredita ingresos, cambia mesas y da altas en puerta.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowCreate((v) => !v)}
+                        className="flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-xs font-bold shadow-lg shadow-black/25 shrink-0 self-start sm:self-center cursor-pointer transition-all"
+                    >
+                        <UserPlus className="w-4 h-4" /> Nueva anfitriona
+                    </button>
                 </div>
-                <button
-                    onClick={() => setShowCreate((v) => !v)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white text-xs font-black shadow-md shrink-0"
-                >
-                    <UserPlus className="w-4 h-4" /> Nueva anfitriona
-                </button>
             </div>
 
             {showCreate && (
-                <form onSubmit={handleCreate} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 space-y-4 shadow-sm">
+                <form onSubmit={handleCreate} className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl p-6 space-y-4 shadow-sm">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Nombre</label>
+                            <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Nombre</label>
                             <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} placeholder="María González" />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Usuario (para ingresar)</label>
+                            <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Usuario (para ingresar)</label>
                             <input required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/\s/g, '') })} className={inputClass} placeholder="maria.puerta" />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Contraseña</label>
+                            <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Contraseña</label>
                             <input required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={inputClass} placeholder="Mínimo 6 caracteres" />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Teléfono (opcional)</label>
+                            <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Teléfono (opcional)</label>
                             <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputClass} placeholder="0981 123456" />
                         </div>
                         {isAdmin && (
                             <div className="sm:col-span-2">
-                                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Trabaja para (planner)</label>
+                                <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">Trabaja para (planner)</label>
                                 <select required value={form.planner_id} onChange={(e) => setForm({ ...form, planner_id: e.target.value })} className={inputClass}>
                                     <option value="">-- Elegir planner --</option>
                                     {planners.map((p) => (
@@ -167,8 +178,8 @@ export default function HostessesManagement({ user, events = [], showToast }) {
                     </div>
                     {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
                     <div className="flex justify-end gap-2">
-                        <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300">Cancelar</button>
-                        <button disabled={saving} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black disabled:opacity-60">
+                        <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2.5 rounded-xl border border-stone-300 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 cursor-pointer">Cancelar</button>
+                        <button disabled={saving} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#2B1820] via-[#4A2230] to-rose-700 hover:brightness-110 text-amber-100 text-xs font-bold disabled:opacity-60 cursor-pointer">
                             <Save className="w-4 h-4" /> {saving ? 'Creando...' : 'Crear anfitriona'}
                         </button>
                     </div>
@@ -176,51 +187,53 @@ export default function HostessesManagement({ user, events = [], showToast }) {
             )}
 
             {loading ? (
-                <div className="p-12 text-center text-xs text-zinc-500">Cargando anfitrionas...</div>
+                <div className="p-12 text-center text-xs text-stone-500">Cargando anfitrionas...</div>
             ) : hostesses.length === 0 ? (
-                <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 space-y-2">
-                    <Smartphone className="w-8 h-8 mx-auto text-zinc-400" />
-                    <p className="font-bold text-zinc-800 dark:text-zinc-200 text-sm">Todavía no hay anfitrionas</p>
-                    <p>Creá una y asignale tus eventos para que pueda acreditar invitados desde su celular.</p>
+                <div className="p-12 text-center bg-[#FFFDFB] dark:bg-[#141012] rounded-3xl border border-stone-200/80 dark:border-zinc-800 text-xs text-stone-500 dark:text-zinc-400 space-y-3">
+                    <div className="w-14 h-14 rounded-2xl bg-stone-100 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 flex items-center justify-center mx-auto">
+                        <Smartphone className="w-6 h-6 text-stone-400" />
+                    </div>
+                    <p className="font-serif-luxury font-semibold text-stone-900 dark:text-stone-100 text-lg">Todavía no hay anfitrionas</p>
+                    <p className="max-w-sm mx-auto">Creá una y asignale tus eventos para que pueda acreditar invitados desde su celular.</p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {hostesses.map((h) => (
-                        <div key={h.id} className={`bg-white dark:bg-zinc-900 border rounded-3xl p-5 space-y-3 shadow-sm ${h.is_active ? 'border-zinc-200 dark:border-zinc-800' : 'border-zinc-200 dark:border-zinc-800 opacity-60'}`}>
+                        <div key={h.id} className={`bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl p-5 space-y-3.5 shadow-sm hover:shadow-md transition-all ${h.is_active ? '' : 'opacity-60'}`}>
                             <div className="flex items-start justify-between gap-3">
                                 <div>
-                                    <div className="text-sm font-black text-zinc-900 dark:text-white">{h.name}</div>
-                                    <div className="text-xs text-zinc-500">@{h.username}{h.phone ? ` · ${h.phone}` : ''}</div>
-                                    {isAdmin && h.planner_name && <div className="text-[11px] text-amber-600 font-bold mt-0.5">Planner: {h.planner_name}</div>}
+                                    <div className="font-serif-luxury text-lg font-semibold text-stone-900 dark:text-white leading-snug">{h.name}</div>
+                                    <div className="text-xs text-stone-500 dark:text-zinc-400">@{h.username}{h.phone ? ` · ${h.phone}` : ''}</div>
+                                    {isAdmin && h.planner_name && <div className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold mt-0.5">Planner: {h.planner_name}</div>}
                                 </div>
-                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${h.is_active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'}`}>
+                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${h.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60' : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-zinc-800 dark:border-zinc-700'}`}>
                                     {h.is_active ? 'ACTIVA' : 'DESACTIVADA'}
                                 </span>
                             </div>
 
                             <div className="flex flex-wrap gap-1.5">
                                 {h.events.length === 0 ? (
-                                    <span className="text-xs text-zinc-400 italic">Sin eventos asignados</span>
+                                    <span className="text-xs text-stone-400 italic">Sin eventos asignados</span>
                                 ) : (
                                     h.events.map((ev) => (
-                                        <span key={ev.id} className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
+                                        <span key={ev.id} className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-900/50 text-[11px] font-semibold">
                                             {ev.title}
                                         </span>
                                     ))
                                 )}
                             </div>
 
-                            <div className="flex flex-wrap gap-2 pt-1">
-                                <button onClick={() => openAssign(h)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold">
-                                    <CalendarCheck className="w-3.5 h-3.5" /> Asignar eventos
+                            <div className="flex flex-wrap gap-2 pt-2 border-t border-stone-100 dark:border-zinc-800/80">
+                                <button type="button" onClick={() => openAssign(h)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B1820] hover:bg-[#3F202C] text-amber-100 text-xs font-semibold transition-colors cursor-pointer">
+                                    <CalendarCheck className="w-3.5 h-3.5 text-amber-300" /> Asignar eventos
                                 </button>
-                                <button onClick={() => toggleActive(h)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                                <button type="button" onClick={() => toggleActive(h)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer">
                                     <Power className="w-3.5 h-3.5" /> {h.is_active ? 'Desactivar' : 'Activar'}
                                 </button>
-                                <button onClick={() => resetPassword(h)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                                <button type="button" onClick={() => resetPassword(h)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer">
                                     <KeyRound className="w-3.5 h-3.5" /> Contraseña
                                 </button>
-                                <button onClick={() => removeHostess(h)} title="Eliminar" className="p-2 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+                                <button type="button" onClick={() => removeHostess(h)} title="Eliminar" className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors ml-auto cursor-pointer">
                                     <Trash2 className="w-4 h-4" />
                                 </button>
                             </div>

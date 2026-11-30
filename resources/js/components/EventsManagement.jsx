@@ -135,46 +135,55 @@ export default function EventsManagement({ onOpenCreateEvent, onSelectEvent, onE
     };
 
     return (
-        <div className="space-y-6 animate-fade-in">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800/80 p-6 rounded-3xl shadow-xl relative overflow-hidden">
-                <div className="flex items-center gap-4 z-10">
-                    <div className="p-3.5 bg-gradient-to-tr from-amber-500/20 to-rose-500/20 dark:bg-amber-950/40 rounded-2xl text-amber-500 dark:text-amber-400 border border-amber-500/20 shadow-inner">
-                        <Calendar className="w-6 h-6" />
-                    </div>
-                    <div>
-                        <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight">Gestión de Eventos y Licencias</h2>
-                        <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Creá eventos, gestioná planes de invitados y habilitá o deshabilitá envíos por WhatsApp por evento.</p>
-                    </div>
-                </div>
+        <div className="space-y-6 animate-fade-in font-sans">
+            {/* Editorial Hero Header */}
+            <div className="relative rounded-3xl bg-gradient-to-br from-[#2B1820] via-[#1B1015] to-[#110A0D] text-white border border-amber-200/15 shadow-2xl overflow-hidden">
+                <div className="pointer-events-none absolute -top-24 -left-20 w-72 h-72 rounded-full bg-rose-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-10 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute inset-2.5 rounded-[1.25rem] border border-amber-100/[0.07]" />
 
-                <button
-                    onClick={() => onOpenCreateEvent()}
-                    className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white text-xs font-black tracking-wide uppercase transition-all shadow-lg shadow-amber-500/20 active:scale-95 z-10 shrink-0"
-                >
-                    <Plus className="w-4 h-4" />
-                    <span>Crear Nuevo Evento</span>
-                </button>
+                <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                    <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/10 border border-amber-200/25 text-amber-200 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                            <Calendar className="w-3 h-3" /> Administración de Eventos
+                        </span>
+                        <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                            Gestión de Eventos y Licencias
+                        </h2>
+                        <p className="text-xs text-stone-300/85 max-w-2xl">
+                            Creá eventos, gestioná planes de invitados, asigná planners y habilitá o deshabilitá envíos por WhatsApp por evento.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => onOpenCreateEvent()}
+                        className="flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] text-xs font-bold transition-all shadow-lg shadow-black/25 active:scale-[0.98] shrink-0 self-start sm:self-center cursor-pointer"
+                    >
+                        <Plus className="w-4 h-4" />
+                        <span>Crear Nuevo Evento</span>
+                    </button>
+                </div>
             </div>
 
             <PendingContractsBanner type="event" onOpen={scrollToEvent} />
 
             {/* Notification */}
             {successMsg && (
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center justify-between shadow-md">
+                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between shadow-sm">
                     <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                         <span>{successMsg}</span>
                     </div>
-                    <button onClick={() => setSuccessMsg(null)} className="text-emerald-600 dark:text-emerald-400 hover:underline text-xs">Cerrar</button>
+                    <button type="button" onClick={() => setSuccessMsg(null)} className="text-emerald-600 dark:text-emerald-400 hover:underline text-xs cursor-pointer">Cerrar</button>
                 </div>
             )}
 
             {/* List of Events */}
             {loading ? (
-                <div className="text-center py-12 text-zinc-400 text-xs font-semibold">Cargando eventos...</div>
+                <div className="text-center py-12 text-stone-400 text-xs font-semibold">Cargando eventos...</div>
             ) : events.length === 0 ? (
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-12 text-center text-zinc-400 text-xs font-semibold">
+                <div className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800 rounded-3xl p-12 text-center text-stone-500 text-xs font-semibold">
                     No hay eventos registrados en el sistema.
                 </div>
             ) : (
@@ -183,18 +192,18 @@ export default function EventsManagement({ onOpenCreateEvent, onSelectEvent, onE
                         <div
                             key={ev.id}
                             id={`event-card-${ev.id}`}
-                            className="bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800/80 rounded-3xl p-6 shadow-sm hover:shadow-xl hover:border-amber-500/30 transition-all space-y-4 flex flex-col justify-between"
+                            className="bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200/80 dark:border-zinc-800/90 rounded-3xl p-6 shadow-sm hover:shadow-lg hover:border-amber-300/70 dark:hover:border-amber-800/60 transition-all space-y-4 flex flex-col justify-between"
                         >
                             <div className="space-y-3">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="space-y-1">
                                         <div className="flex items-center gap-2">
-                                            <Heart className="w-4 h-4 text-rose-500 fill-rose-500/20" />
-                                            <h3 className="font-black text-base text-zinc-900 dark:text-white tracking-tight">
+                                            <Heart className="w-4 h-4 text-rose-500 fill-rose-500/20 shrink-0" />
+                                            <h3 className="font-serif-luxury font-semibold text-lg text-stone-900 dark:text-white tracking-tight">
                                                 {ev.couple_names || ev.title}
                                             </h3>
                                         </div>
-                                        <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{ev.title}</p>
+                                        <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">{ev.title}</p>
                                     </div>
 
                                     {/* Action Buttons: Edit & Delete */}
