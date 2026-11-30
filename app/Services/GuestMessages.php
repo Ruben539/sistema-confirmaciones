@@ -51,6 +51,27 @@ class GuestMessages
         return "\n\n🤖 _Este es un chat automático de confirmación y finaliza acá._ " . self::contactLine($event);
     }
 
+    /**
+     * Ensures every automated bot reply clearly identifies itself as an automatic assistant
+     * (never duplicating the badge if the message already states it).
+     */
+    public static function withBotSignature(string $reply, ?Event $event = null, bool $includeContact = false): string
+    {
+        $trimmed = rtrim($reply);
+        if ($trimmed === '') {
+            return $reply;
+        }
+        if (preg_match('/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/iu', $trimmed)) {
+            return $trimmed;
+        }
+
+        $footer = $includeContact
+            ? "\n\n🤖 _Asistente automático de confirmaciones._ " . self::contactLine($event)
+            : "\n\n🤖 _Asistente automático de confirmaciones._";
+
+        return $trimmed . $footer;
+    }
+
     // The guest writes again after answering: one clear notice that nobody answers this chat
     public static function chatFinished(Guest $guest, ?Event $event): string
     {
@@ -173,14 +194,14 @@ class GuestMessages
         return $text . self::automaticChatNote($event);
     }
 
-    // Unknown answer before responding: a friendly question, not "send only the number of your option"
+    // Unknown answer before responding: a friendly question, clearly identifying the automatic bot
     public static function askAttendance(Guest $guest, Event $event): string
     {
         $hosts = self::hosts($event);
         $name = self::firstName($guest);
         $them = self::isPlural($hosts) ? 'acompañarlos' : 'acompañarla';
 
-        return "¡Hola, {$name}! 😊 Nos encantaría saber si vas a poder {$them} en su celebración."
+        return "¡Hola, {$name}! 🤖 Soy el *asistente automático de confirmaciones* de {$hosts}. Nos encantaría saber si vas a poder {$them} en su celebración."
             . "\n\nRespondé con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder";
     }
 
@@ -273,7 +294,8 @@ class GuestMessages
 
         return $intro
             . "\n\n🎟️ *Tu pase de ingreso*" . ($people > 1 ? " (válido para {$people} personas)" : '')
-            . "\nMostralo en la recepción y vas a poder entrar sin filas. ¡Te esperamos!";
+            . "\nMostralo en la recepción y vas a poder entrar sin filas. ¡Te esperamos!"
+            . "\n\n🤖 _Mensaje automático del asistente de confirmaciones._";
     }
 
     // The number of people was wrong in an earlier message (corrected list): apology with the right amount
@@ -288,7 +310,8 @@ class GuestMessages
             $text .= "\n\nTenemos confirmadas *{$confirmed}*. Si cambia, respondé este mensaje y lo actualizamos.";
         }
 
-        return $text . "\n\nTu pase de ingreso sigue siendo el mismo. ¡Gracias por tu comprensión! 💛";
+        return $text . "\n\nTu pase de ingreso sigue siendo el mismo. ¡Gracias por tu comprensión! 💛"
+            . "\n\n🤖 _Mensaje automático del asistente de confirmaciones._";
     }
 
     // ───────── Other situations ─────────
@@ -305,6 +328,50 @@ class GuestMessages
     {
         return "¡Hola, " . self::firstName($guest) . "! 😊 Por el momento no estamos recibiendo confirmaciones para este evento."
             . " Si necesitás algo, comunicate directamente con los organizadores.";
+    }
+
+    // Voice note / image / video / sticker sent without text
+    public static function cannotProcessMedia(Guest $guest, ?Event $event, string $mediaType, string $currentState): string
+    {
+        $name = self::firstName($guest);
+        $what = $mediaType === 'audio'
+            ? 'escuchar notas de voz'
+            : 'ver archivos o stickers sin texto';
+
+        $intro = "¡Hola, {$name}! 😊 Por este chat automático no podemos {$what}, así que te pedimos que nos escribas en *texto*.";
+
+        if ($currentState === 'awaiting_count') {
+            return $intro . "\n\n" . self::headcountQuestion(max(1, (int) $guest->passes));
+        }
+        if ($currentState === 'awaiting_dietary') {
+            return $intro . "\n\n" . self::menuQuestion();
+        }
+        if ($currentState === 'completed') {
+            return $intro . "\n\n" . self::contactLine($event);
+        }
+
+        return $intro . "\n\n¿Vas a poder acompañarnos? Respondé con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder";
+    }
+
+    // Conditional / hesitant reply ("si consigo niñera voy", "todavía no sé", "te aviso mañana")
+    public static function uncertainAttendance(Guest $guest, ?Event $event): string
+    {
+        $name = self::firstName($guest);
+        $deadline = $event?->rsvpDeadline();
+        $until = $deadline && now()->lessThanOrEqualTo($deadline)
+            ? " Tenés tiempo hasta el *{$deadline->format('d/m')}*."
+            : '';
+
+        return "¡Sin problema, {$name}! 😊 Tomate tu tiempo para definirlo.{$until}"
+            . "\n\nCuando ya sepas con seguridad, escribinos *1* si vas a poder ir o *2* si no vas a poder.";
+    }
+
+    // Courtesy / emoji reply while asked about dietary restrictions ("¡Gracias!", "🙌", "Genial!")
+    public static function thanksAskMenuAgain(Guest $guest): string
+    {
+        $name = self::firstName($guest);
+
+        return "¡Gracias a vos, {$name}! 😊 Solo para dejarlo anotado para la cocina: ¿tenés alguna restricción alimentaria (celíaco, vegetariano, sin lactosa…) o comés de todo (*Ninguna*)?";
     }
 
     // Reminder sent automatically (or from the app) to guests who haven't answered yet

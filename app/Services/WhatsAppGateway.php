@@ -233,6 +233,62 @@ class WhatsAppGateway
         }
     }
 
+    /**
+     * Downloads incoming media (such as a WhatsApp voice note) from Meta's Cloud API by media ID.
+     *
+     * @return array{bytes: string, mime: string, ext: string}|null
+     */
+    public static function downloadCloudMedia(string $mediaId, int $maxBytes = 10485760): ?array
+    {
+        if (!self::cloudConfigured() || trim($mediaId) === '') {
+            return null;
+        }
+
+        $cfg = config('whatsapp.cloud');
+        try {
+            $metaRes = Http::withToken($cfg['token'])
+                ->timeout(15)
+                ->get("https://graph.facebook.com/{$cfg['graph_version']}/{$mediaId}");
+
+            if (!$metaRes->successful()) {
+                Log::warning("[WhatsApp Cloud] No se pudo obtener metadata de media {$mediaId}: " . mb_substr($metaRes->body(), 0, 200));
+                return null;
+            }
+
+            $url = (string) $metaRes->json('url', '');
+            $fileSize = (int) $metaRes->json('file_size', 0);
+            $mime = trim(explode(';', (string) $metaRes->json('mime_type', 'audio/ogg'))[0]) ?: 'audio/ogg';
+
+            if ($url === '' || ($fileSize > 0 && $fileSize > $maxBytes)) {
+                return null;
+            }
+
+            $binRes = Http::withToken($cfg['token'])->timeout(20)->get($url);
+            if (!$binRes->successful()) {
+                Log::warning("[WhatsApp Cloud] No se pudo descargar media {$mediaId} (HTTP {$binRes->status()})");
+                return null;
+            }
+
+            $bytes = $binRes->body();
+            if ($bytes === '' || strlen($bytes) > $maxBytes) {
+                return null;
+            }
+
+            $ext = match ($mime) {
+                'audio/mpeg', 'audio/mp3' => 'mp3',
+                'audio/mp4', 'audio/m4a', 'audio/aac' => 'm4a',
+                'audio/wav' => 'wav',
+                'audio/webm' => 'webm',
+                default => 'ogg',
+            };
+
+            return ['bytes' => $bytes, 'mime' => $mime, 'ext' => $ext];
+        } catch (\Throwable $e) {
+            Log::warning("[WhatsApp Cloud] Error descargando media {$mediaId}: " . $e->getMessage());
+            return null;
+        }
+    }
+
     // ───────── Baileys ─────────
 
     private static function baileys(array $payload, int $timeout): array

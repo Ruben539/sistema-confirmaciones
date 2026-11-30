@@ -119,6 +119,171 @@ export const downloadSheet = (rows, fileName, normalizePhone = (p) => p, extraSh
     XLSX.writeFile(wb, fileName);
 };
 
+/**
+ * Builds companion review sheets ("Resumen y Revisión" and "Observaciones y Cambios") so the planner can
+ * send the corrected Excel to the hosts for approval BEFORE importing/sending WhatsApp invitations.
+ * Sheet 1 ("Invitados") stays 100% clean and re-importable as-is if the hosts return it edited.
+ */
+export const buildReviewWorkbookData = ({ rows = [], eventName = '', rowErrors = {}, fixReport = null, suggestion = null } = {}) => {
+    const filled = (rows || []).filter(isFilledRow);
+    let totalPeople = 0;
+    let childrenCount = 0;
+    let singleCount = 0;
+    let groupCount = 0;
+    const genericRows = [];
+
+    filled.forEach((row, idx) => {
+        const total = Math.max(1, toInt(row.total, 1));
+        const kids = Math.min(total - 1, toInt(row.children, 0));
+        totalPeople += total;
+        childrenCount += kids;
+        if (total === 1) singleCount++;
+        else groupCount++;
+
+        const comps = splitList(row.companions);
+        const hasGeneric = comps.some((c) => /^acompañante(\s+\d+)?$/i.test(c.trim()));
+        if (hasGeneric) {
+            genericRows.push({ rowNum: row._row ?? (idx + 1), name: String(row.name || '').trim() || '(Sin nombre)', companions: row.companions });
+        }
+    });
+
+    const observations = [];
+
+    // 1. Live validation errors (red rows)
+    Object.entries(rowErrors || {}).forEach(([idxStr, fieldErrors]) => {
+        const idx = Number(idxStr);
+        const row = rows[idx];
+        if (!row) return;
+        const rowNum = row._row ?? (idx + 1);
+        const guestName = String(row.name || '').trim() || '(Sin nombre)';
+        Object.values(fieldErrors || {}).forEach((msg) => {
+            observations.push({
+                Tipo: 'Error a corregir',
+                Fila: rowNum,
+                Invitado: guestName,
+                Detalle: msg,
+            });
+        });
+    });
+
+    // 2. Manual items left pending after auto-fix
+    (fixReport?.pending || []).forEach((item) => {
+        observations.push({
+            Tipo: 'Para decidir',
+            Fila: '',
+            Invitado: '',
+            Detalle: item,
+        });
+    });
+
+    // 3. Unapplied automatic suggestions
+    (suggestion?.changes || []).forEach((item) => {
+        observations.push({
+            Tipo: 'Sugerencia pendiente',
+            Fila: '',
+            Invitado: '',
+            Detalle: item,
+        });
+    });
+
+    // 4. Applied corrections log
+    (fixReport?.changes || []).forEach((item) => {
+        observations.push({
+            Tipo: 'Corrección aplicada',
+            Fila: '',
+            Invitado: '',
+            Detalle: item,
+        });
+    });
+
+    // 5. Generic companion names for hosts to optionally replace with real names
+    genericRows.forEach((g) => {
+        observations.push({
+            Tipo: 'Acompañante genérico',
+            Fila: g.rowNum,
+            Invitado: g.name,
+            Detalle: `Tiene nombres genéricos (${g.companions}). Podés reemplazarlos por los nombres reales en la hoja "Invitados".`,
+        });
+    });
+
+    const errorRows = Object.keys(rowErrors || {}).length;
+    const nowText = new Date().toLocaleString('es-PY', { dateStyle: 'short', timeStyle: 'short' });
+
+    const summaryRows = [
+        { Concepto: 'Evento', Valor: eventName || 'Evento', Notas: 'Revisá la hoja "Invitados" y confirmá que todos los datos estén correctos.' },
+        { Concepto: 'Fecha de generación', Valor: nowText, Notas: '' },
+        { Concepto: 'Total de invitaciones (mensajes a enviar)', Valor: filled.length, Notas: 'Cada fila de la hoja "Invitados" es 1 mensaje de WhatsApp.' },
+        { Concepto: 'Total de personas incluidas', Valor: totalPeople, Notas: 'Incluye titulares + acompañantes (adultos, jóvenes y niños).' },
+        { Concepto: 'Invitaciones individuales (1 persona)', Valor: singleCount, Notas: '' },
+        { Concepto: 'Invitaciones grupales (2 o más personas)', Valor: groupCount, Notas: '' },
+        { Concepto: 'Niños incluidos en el total', Valor: childrenCount, Notas: '' },
+        { Concepto: 'Filas con errores a corregir', Valor: errorRows, Notas: errorRows > 0 ? 'Revisar la hoja "Observaciones y Cambios".' : 'Sin errores detectados.' },
+        { Concepto: 'Invitaciones con acompañantes genéricos', Valor: genericRows.length, Notas: genericRows.length > 0 ? 'Opcional: reemplazar "Acompañante 1..." por los nombres reales.' : 'Todos con nombre.' },
+        { Concepto: '', Valor: '', Notas: '' },
+        { Concepto: 'CHECKLIST ANTES DE CONFIRMAR', Valor: '', Notas: '' },
+        { Concepto: '1. Teléfonos', Valor: 'Verificar', Notas: 'Que cada invitación tenga el número correcto de WhatsApp de quien la recibirá.' },
+        { Concepto: '2. Total Personas', Valor: 'Verificar', Notas: 'Incluye al titular (ej: 2 = invitado titular + 1 acompañante).' },
+        { Concepto: '3. Nombres y mesas', Valor: 'Verificar', Notas: 'Que los nombres estén bien escritos (así saldrán en la invitación) y la mesa sea correcta.' },
+        { Concepto: '4. Ediciones', Valor: 'Importante', Notas: 'Si modificás algo, editalo directamente en la hoja "Invitados" sin cambiar los encabezados y reenvianos este archivo.' },
+    ];
+
+    const extraSheets = [
+        { name: 'Resumen y Revisión', rows: summaryRows, cols: [38, 22, 72] },
+    ];
+    if (observations.length > 0) {
+        extraSheets.push({ name: 'Observaciones y Cambios', rows: observations, cols: [22, 8, 28, 72] });
+    }
+
+    return {
+        stats: {
+            invitations: filled.length,
+            totalPeople,
+            childrenCount,
+            singleCount,
+            groupCount,
+            errorRows,
+            genericCompanionsCount: genericRows.length,
+            observationsCount: observations.length,
+        },
+        extraSheets,
+    };
+};
+
+/**
+ * Ready-to-send WhatsApp text asking the hosts/client to verify the corrected Excel before sending invitations.
+ */
+export const buildReviewWhatsAppMessage = ({ eventName = '', stats, appliedChangesCount = 0, pendingCount = 0 }) => {
+    const label = eventName || 'el evento';
+    const lines = [
+        `¡Hola! Te paso la planilla de invitados de *${label}* ya ordenada para que nos confirmes que esté todo bien antes de enviar las invitaciones 💛`,
+        '',
+        '📋 *Resumen de la lista:*',
+        `• *${stats.invitations}* invitaciones (mensajes a enviar)`,
+        `• *${stats.totalPeople}* personas en total (${stats.singleCount} individuales y ${stats.groupCount} grupales)`,
+    ];
+
+    if (appliedChangesCount > 0) {
+        lines.push(`• *${appliedChangesCount}* correcciones aplicadas (acompañantes unidos / duplicados)`);
+    }
+    if (stats.errorRows > 0 || pendingCount > 0) {
+        lines.push(`• ⚠️ Hay *${stats.errorRows + pendingCount}* punto(s) para revisar en la hoja *"Observaciones y Cambios"*`);
+    } else if (stats.genericCompanionsCount > 0) {
+        lines.push(`• Hay *${stats.genericCompanionsCount}* invitación(es) con acompañantes genéricos (opcional poner los nombres reales)`);
+    }
+
+    lines.push(
+        '',
+        'Por favor revisá principalmente:',
+        '1️⃣ Que los *nombres* y *teléfonos de WhatsApp* estén correctos.',
+        '2️⃣ Que *Total Personas* incluya al titular (ej: 2 = titular + 1 acompañante).',
+        '3️⃣ Si necesitás corregir algo, podés editarlo directo en la hoja *"Invitados"* y reenviarnos el Excel.',
+        '',
+        'Apenas nos des tu OK, cargamos la lista y enviamos las invitaciones ✨'
+    );
+
+    return lines.join('\n');
+};
+
 const normName = (n) => String(n || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 const people = (n) => normName(n).split(/\s+(?:y|e)\s+|\s*[,/&+]\s*/).map((p) => p.trim()).filter(Boolean);
 const phoneKey = (p) => String(p || '').replace(/[^\d]/g, '').slice(-9);

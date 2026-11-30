@@ -69,11 +69,19 @@ class WhatsAppMessage
                 : $template . "\n\n" . $line;
         }
 
-        return str_replace(
+        $built = str_replace(
             ['{nombre}', '{pareja}', '{lugar}', '{link}', '{lugares}'],
             [$guest->name, $event->couple_names ?? $event->title, $formattedLocation, url('/confirmar/' . $guest->token), $placesText],
             $template
         );
+
+        // Make it unmistakable from the very first message that this is an automated confirmation bot
+        if (!preg_match('/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/iu', $built)) {
+            $hosts = GuestMessages::hosts($event);
+            $built = rtrim($built) . "\n\n🤖 _Soy el asistente automático de confirmaciones de {$hosts} (chat automático)._";
+        }
+
+        return $built;
     }
 
     public static function filterConditionalTags(string $text, int $places): string

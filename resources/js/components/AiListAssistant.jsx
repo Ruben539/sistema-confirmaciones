@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { Upload, Download, Users, AlertCircle, CheckCircle2, X, FileSpreadsheet, ChevronDown, ChevronUp, RotateCcw, MessageSquare, Copy, Check, ExternalLink, Smartphone } from 'lucide-react';
+import { Upload, Download, Users, AlertCircle, CheckCircle2, X, FileSpreadsheet, ChevronDown, ChevronUp, RotateCcw, MessageSquare, Copy, Check, ExternalLink, Smartphone, Send } from 'lucide-react';
 import { apiFetch } from '../api';
 import { normalizePhone, cleanGuestName } from './ExcelUploadModal';
 import SpreadsheetGrid from './SpreadsheetGrid';
-import { SHEET_COLUMNS as COLUMNS, splitList, toInt, validateSheet, sheetRowToImport, isFilledRow, sheetPeople, downloadSheet, emptySheetRow, sheetRowsFromFile, autoFixSheet, companionCellHint, fillGenericCompanions, filterConditionalTags, adaptSinglePluralPhrases } from '../guestSheet';
+import { SHEET_COLUMNS as COLUMNS, splitList, toInt, validateSheet, sheetRowToImport, isFilledRow, sheetPeople, downloadSheet, buildReviewWorkbookData, buildReviewWhatsAppMessage, emptySheetRow, sheetRowsFromFile, autoFixSheet, companionCellHint, fillGenericCompanions, filterConditionalTags, adaptSinglePluralPhrases } from '../guestSheet';
 
 export default function AiListAssistant({ event, showToast, onImported }) {
     const [file, setFile] = useState(null);
@@ -15,12 +15,23 @@ export default function AiListAssistant({ event, showToast, onImported }) {
     const [showAllSuggestions, setShowAllSuggestions] = useState(false);
     const [previewGuestRow, setPreviewGuestRow] = useState(null);
     const [copiedMessage, setCopiedMessage] = useState(false);
+    const [reviewModalOpen, setReviewModalOpen] = useState(false);
+    const [reviewMessage, setReviewMessage] = useState('');
+    const [copiedReviewMsg, setCopiedReviewMsg] = useState(false);
     const gridInputRef = useRef(null);
 
     // Problems of each row, checked live while editing
     const rowErrors = useMemo(() => (grid ? validateSheet(grid) : {}), [grid]);
     // What the automatic corrections would do right now (suggested on top of the spreadsheet)
     const suggestion = useMemo(() => (grid ? autoFixSheet(grid) : null), [grid]);
+    // Review workbook summary & observations for sending the corrected Excel to confirm
+    const reviewData = useMemo(() => buildReviewWorkbookData({
+        rows: grid,
+        eventName: event?.couple_names || event?.title || '',
+        rowErrors,
+        fixReport,
+        suggestion,
+    }), [grid, event, rowErrors, fixReport, suggestion]);
 
     const applyAutoFix = () => {
         const result = autoFixSheet(grid);
@@ -109,7 +120,29 @@ export default function AiListAssistant({ event, showToast, onImported }) {
     };
 
     const download = () => {
-        downloadSheet(grid, `${(file?.name || 'Lista de invitados').replace(/\.[^.]+$/, '')} - formato del sistema.xlsx`, normalizePhone);
+        const eventBase = (event?.couple_names || event?.title || file?.name || 'Lista de invitados')
+            .replace(/\.[^.]+$/, '')
+            .replace(/[\\/:*?"<>|]/g, '')
+            .trim();
+        downloadSheet(
+            grid,
+            `${eventBase || 'Lista de invitados'} - para confirmar.xlsx`,
+            normalizePhone,
+            reviewData.extraSheets
+        );
+        showToast && showToast('Excel descargado con las hojas "Invitados", "Resumen y Revisión" y observaciones.');
+    };
+
+    const openReviewModal = () => {
+        const msg = buildReviewWhatsAppMessage({
+            eventName: event?.couple_names || event?.title || '',
+            stats: reviewData.stats,
+            appliedChangesCount: fixReport?.changes?.length || 0,
+            pendingCount: (fixReport?.pending?.length || 0) + (suggestion?.changes?.length || 0),
+        });
+        setReviewMessage(msg);
+        setCopiedReviewMsg(false);
+        setReviewModalOpen(true);
     };
 
     const reset = () => {
@@ -122,6 +155,7 @@ export default function AiListAssistant({ event, showToast, onImported }) {
         setFixReport(null);
         setShowAllSuggestions(false);
         setPreviewGuestRow(null);
+        setReviewModalOpen(false);
     };
 
     const formatWhatsAppInvitation = (row) => {
@@ -170,6 +204,10 @@ export default function AiListAssistant({ event, showToast, onImported }) {
         }
         if (row.table && !msg.toLowerCase().includes('mesa')) {
             msg += `\n🍽️ Mesa asignada: ${row.table}`;
+        }
+
+        if (!/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/i.test(msg)) {
+            msg = `${msg.trimEnd()}\n\n🤖 _Soy el asistente automático de confirmaciones de ${coupleName} (chat automático)._`;
         }
 
         return msg;
@@ -231,8 +269,23 @@ export default function AiListAssistant({ event, showToast, onImported }) {
                         >
                             <Users className="w-3.5 h-3.5" /> Completar acompañantes vacíos
                         </button>
-                        <button onClick={download} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-sm transition-colors">
-                            <Download className="w-3.5 h-3.5" /> Descargar en este formato
+                        <button
+                            type="button"
+                            onClick={download}
+                            disabled={filledRows.length === 0}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-sm transition-colors"
+                            title="Descarga el Excel corregido con hoja de Resumen y Observaciones para enviar a confirmar"
+                        >
+                            <Download className="w-3.5 h-3.5" /> Descargar Excel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={openReviewModal}
+                            disabled={filledRows.length === 0}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shadow-sm transition-colors"
+                            title="Descargar la lista corregida y preparar el mensaje de WhatsApp para pedir confirmación antes de importar"
+                        >
+                            <Send className="w-3.5 h-3.5" /> Enviar a confirmar
                         </button>
                     </div>
                 </div>
@@ -452,6 +505,120 @@ export default function AiListAssistant({ event, showToast, onImported }) {
                                 type="button"
                                 onClick={() => setPreviewGuestRow(null)}
                                 className="px-4 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 transition-colors"
+                            >
+                                Cerrar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Descargar lista corregida y enviar mensaje para pedir confirmación antes de importar */}
+            {reviewModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/80 backdrop-blur-md animate-fade-in">
+                    <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+                        <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                                    <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> Enviar lista para confirmar
+                                </h3>
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                    Descargá el Excel revisado y mandalo por WhatsApp para que los anfitriones den su OK antes de enviar las invitaciones.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setReviewModalOpen(false)}
+                                className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="p-4 space-y-4 overflow-y-auto">
+                            {/* Resumen rápido de lo que lleva el Excel */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                                <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50">
+                                    <div className="text-lg font-black text-emerald-700 dark:text-emerald-300">{reviewData.stats.invitations}</div>
+                                    <div className="text-[10px] font-bold text-emerald-800/80 dark:text-emerald-200/80">Invitaciones</div>
+                                </div>
+                                <div className="p-2.5 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/50">
+                                    <div className="text-lg font-black text-teal-700 dark:text-teal-300">{reviewData.stats.totalPeople}</div>
+                                    <div className="text-[10px] font-bold text-teal-800/80 dark:text-teal-200/80">Personas</div>
+                                </div>
+                                <div className="p-2.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/50">
+                                    <div className="text-lg font-black text-sky-700 dark:text-sky-300">{fixReport?.changes?.length || 0}</div>
+                                    <div className="text-[10px] font-bold text-sky-800/80 dark:text-sky-200/80">Correcciones</div>
+                                </div>
+                                <div className={`p-2.5 rounded-2xl border ${reviewData.stats.errorRows > 0 ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/50' : 'bg-zinc-50 dark:bg-zinc-800/60 border-zinc-200 dark:border-zinc-700'}`}>
+                                    <div className={`text-lg font-black ${reviewData.stats.errorRows > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-zinc-700 dark:text-zinc-200'}`}>{reviewData.stats.errorRows}</div>
+                                    <div className={`text-[10px] font-bold ${reviewData.stats.errorRows > 0 ? 'text-rose-800/80 dark:text-rose-200/80' : 'text-zinc-500 dark:text-zinc-400'}`}>Errores en rojo</div>
+                                </div>
+                            </div>
+
+                            {/* Paso 1: Descargar Excel */}
+                            <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="text-xs text-emerald-900 dark:text-emerald-200 space-y-0.5">
+                                    <div className="font-black">1. Descargá el Excel listo para revisión</div>
+                                    <div className="text-[11px] opacity-90">
+                                        Incluye las hojas <strong>Invitados</strong> (editable para volver a subir), <strong>Resumen y Revisión</strong>{reviewData.stats.observationsCount > 0 ? <> y <strong>Observaciones y Cambios</strong> ({reviewData.stats.observationsCount})</> : null}.
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={download}
+                                    className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition-colors"
+                                >
+                                    <Download className="w-4 h-4" /> Descargar Excel
+                                </button>
+                            </div>
+
+                            {/* Paso 2: Mensaje listo para WhatsApp */}
+                            <div className="space-y-1.5">
+                                <label className="block text-xs font-black text-zinc-700 dark:text-zinc-200">
+                                    2. Mensaje para enviar junto con el archivo
+                                </label>
+                                <textarea
+                                    value={reviewMessage}
+                                    onChange={(e) => setReviewMessage(e.target.value)}
+                                    rows={9}
+                                    className="w-full rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950/60 p-3 text-xs text-zinc-800 dark:text-zinc-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                />
+                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                                    Tip: al abrir WhatsApp, elegí el chat de los anfitriones y adjuntá el archivo Excel recién descargado.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="p-3.5 bg-zinc-50 dark:bg-zinc-900/80 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(reviewMessage);
+                                        setCopiedReviewMsg(true);
+                                        setTimeout(() => setCopiedReviewMsg(false), 2000);
+                                    }}
+                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                                >
+                                    {copiedReviewMsg ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                    <span>{copiedReviewMsg ? 'Mensaje copiado' : 'Copiar mensaje'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(reviewMessage)}`, '_blank');
+                                    }}
+                                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-colors shadow-xs"
+                                >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <span>Abrir en WhatsApp</span>
+                                </button>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setReviewModalOpen(false)}
+                                className="px-4 py-2 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 transition-colors"
                             >
                                 Cerrar
                             </button>

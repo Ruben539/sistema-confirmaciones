@@ -205,8 +205,9 @@ export class BaileysTransporter implements LeadExternal {
 
           if (!phone || (!text && !mediaType)) continue;
 
-          // Descargar imagen y guardar en disco para adjuntar al ticket
+          // Descargar imagen o nota de voz (<= 5 MB) y guardar en disco para procesarlo
           let mediaPath: string | undefined;
+          const hasAudio = !!msg.message?.audioMessage;
           if (hasImage) {
             try {
               if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -216,6 +217,24 @@ export class BaileysTransporter implements LeadExternal {
               fs.writeFileSync(mediaPath, buffer);
             } catch (e) {
               console.warn("[Baileys] No se pudo descargar la imagen:", (e as Error).message);
+            }
+          } else if (hasAudio) {
+            try {
+              const rawLen = (msg.message?.audioMessage as any)?.fileLength;
+              const byteLen = typeof rawLen === "number" ? rawLen : Number(rawLen?.low || rawLen || 0);
+              if (byteLen <= 5 * 1024 * 1024) {
+                if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+                const buffer = await Baileys.downloadMediaMessage(msg, "buffer", {}) as Buffer;
+                if (buffer && buffer.length > 0 && buffer.length <= 5 * 1024 * 1024) {
+                  const filename = `audio_${phone}_${Date.now()}.ogg`;
+                  mediaPath = path.join(UPLOADS_DIR, filename);
+                  fs.writeFileSync(mediaPath, buffer);
+                }
+              } else {
+                console.warn(`[Baileys] Audio de ${phone} excede 5 MB (${byteLen} bytes), se omite descarga.`);
+              }
+            } catch (e) {
+              console.warn("[Baileys] No se pudo descargar el audio:", (e as Error).message);
             }
           }
 

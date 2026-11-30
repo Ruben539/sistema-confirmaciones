@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Event;
 use App\Models\Guest;
 use App\Services\EventMilestoneService;
 use App\Services\GuestMessages;
+use App\Services\OpenAiWhatsAppService;
 use Illuminate\Http\Request;
 
 class RsvpController extends Controller
@@ -329,9 +331,10 @@ class RsvpController extends Controller
         \App\Models\GuestActivity::setSource('whatsapp');
 
         $rawDigits = preg_replace('/[^\d]/', '', $request->input('phone', ''));
-        $message = trim($request->input('message', ''));
+        $message = $this->normalizeIncomingText((string) $request->input('message', ''));
+        $mediaType = mb_strtolower(trim((string) $request->input('media_type', '')));
 
-        if (empty($rawDigits) || empty($message)) {
+        if (empty($rawDigits) || ($message === '' && $mediaType === '')) {
             return response()->json(['processed' => false, 'reason' => 'Empty phone or message']);
         }
 
@@ -407,7 +410,7 @@ class RsvpController extends Controller
                     return response()->json([
                         'processed' => true,
                         'reason' => 'WhatsApp LID linked to guest',
-                        'reply' => "¡Gracias, {$guest->name}! 😊 Ya encontramos tu invitación.{$menu}"
+                        'reply' => "¡Gracias, {$guest->name}! 🤖 Ya encontré tu invitación.{$menu}\n\n🤖 _Asistente automático de confirmaciones._"
                     ]);
                 }
                 $message = trim($pending);
@@ -421,54 +424,105 @@ class RsvpController extends Controller
             return response()->json(['processed' => false, 'reason' => 'Guest not found']);
         }
 
-        \Illuminate\Support\Facades\Log::info("[RSVP WhatsApp] Mensaje entrante de {$guest->name} ({$rawDigits}): '{$message}'");
-
-        // The conversation is kept per guest (guest_messages) and shown to the planner in "Mensajes" of
-        // the panel: everything goes through one WhatsApp number, so that is where a person reads and answers
-        $this->needsPerson = false;
-        // Automation off: nothing answers automatically; the message is saved for the panel's "WhatsApp" module
-        $response = \App\Services\WhatsAppGateway::automationEnabled()
-            ? $this->replyToGuest($guest, $message)
-            : response()->json(['processed' => false, 'reason' => 'WhatsApp automation disabled']);
-        if (!\App\Services\WhatsAppGateway::automationEnabled()) {
-            $this->needsPerson = true;
+        // Transcribe Baileys voice notes with OpenAI Whisper (only for known guests)
+        $displayMessage = trim((string) $request->input('display_message', ''));
+        $audioBase64 = (string) $request->input('audio_base64', '');
+        if ($audioBase64 !== '' && OpenAiWhatsAppService::audioTranscriptionEnabled()) {
+            $binary = base64_decode($audioBase64, true);
+            if ($binary !== false && strlen($binary) > 0 && strlen($binary) <= 5 * 1024 * 1024) {
+                $audioMime = (string) $request->input('audio_mime', 'audio/ogg');
+                $transcript = (new OpenAiWhatsAppService())->transcribeAudio($binary, 'voice.ogg', $audioMime);
+                if ($transcript !== null && $transcript !== '') {
+                    $cleanTranscript = $this->normalizeIncomingText($transcript);
+                    if ($cleanTranscript !== '') {
+                        $displayMessage = $message !== ''
+                            ? "{$message}\n[Audio] {$cleanTranscript}"
+                            : "[Audio] {$cleanTranscript}";
+                        $message = $message !== ''
+                            ? "{$message}\n{$cleanTranscript}"
+                            : $cleanTranscript;
+                    }
+                }
+            }
         }
-        $botReply = $response->getData(true)['reply'] ?? null;
 
-        // Long messages are personal notes (excuses, questions, gifts...): also kept in the guest's notes
-        $isLong = mb_strlen($message) >= self::LONG_MESSAGE_CHARS;
-        $guest->refresh();
-        $updates = [
-            // The number the guest writes to is the one that answers from now on
-            'whatsapp_channel' => $request->input('channel') === 'cloud' ? 'cloud' : 'baileys',
-            'last_message_at' => now(),
-            'unread_messages' => (int) $guest->unread_messages + 1,
-            'needs_reply' => $guest->needs_reply || $isLong || $this->needsPerson,
-        ];
-        if ($isLong) {
-            $note = '[WhatsApp ' . now()->format('d/m H:i') . '] ' . mb_substr($message, 0, 1000);
-            $updates['notes'] = $guest->notes ? $guest->notes . "\n" . $note : $note;
-        }
-        $guest->update($updates);
+        $storedIncoming = $displayMessage !== ''
+            ? $displayMessage
+            : ($message !== '' ? $message : '[' . ucfirst($mediaType) . ' recibido sin texto]');
 
-        \App\Models\GuestMessage::create([
-            'event_id' => $guest->event_id,
-            'guest_id' => $guest->id,
-            'direction' => 'in',
-            'author' => 'guest',
-            'body' => mb_substr($message, 0, 4000),
-        ]);
-        if ($botReply) {
+        \Illuminate\Support\Facades\Log::info("[RSVP WhatsApp] Mensaje entrante de {$guest->name} ({$rawDigits}): '{$storedIncoming}'");
+
+        // Serialize per-guest processing so rapid webhooks never race or send duplicate QR passes
+        $processGuest = function () use ($guest, $request, $message, $mediaType, $storedIncoming) {
+            $guest->refresh();
+            $guest->load('event');
+
+            // The conversation is kept per guest (guest_messages) and shown to the planner in "Mensajes" of
+            // the panel: everything goes through one WhatsApp number, so that is where a person reads and answers
+            $this->needsPerson = false;
+            $this->aiNote = null;
+            // Automation off: nothing answers automatically; the message is saved for the panel's "WhatsApp" module
+            if (!\App\Services\WhatsAppGateway::automationEnabled()) {
+                $response = response()->json(['processed' => false, 'reason' => 'WhatsApp automation disabled']);
+                $this->needsPerson = true;
+            } elseif ($message === '' && $mediaType !== '') {
+                $response = $this->replyToMediaOnly($guest, $guest->event, $mediaType);
+            } else {
+                $response = $this->replyToGuest($guest, $message);
+            }
+            $data = $response->getData(true);
+            $botReply = $data['reply'] ?? null;
+            if ($botReply) {
+                $includeContact = $this->needsPerson || ($guest->fresh()->conversation_state === 'completed');
+                $botReply = GuestMessages::withBotSignature($botReply, $guest->event, $includeContact);
+                $data['reply'] = $botReply;
+                $response->setData($data);
+            }
+
+            // Long messages (or short operational notes detected by AI) are kept in the guest's notes
+            $isLong = mb_strlen($message) >= self::LONG_MESSAGE_CHARS;
+            $guest->refresh();
+            $updates = [
+                // The number the guest writes to is the one that answers from now on
+                'whatsapp_channel' => $request->input('channel') === 'cloud' ? 'cloud' : 'baileys',
+                'last_message_at' => now(),
+                'unread_messages' => (int) $guest->unread_messages + 1,
+                'needs_reply' => $guest->needs_reply || $isLong || $this->needsPerson,
+            ];
+            if ($isLong) {
+                $note = '[WhatsApp ' . now()->format('d/m H:i') . '] ' . mb_substr($storedIncoming, 0, 1000);
+                $updates['notes'] = $guest->notes ? $guest->notes . "\n" . $note : $note;
+            } elseif ($this->aiNote) {
+                $note = '[WhatsApp ' . now()->format('d/m H:i') . '] ' . mb_substr($this->aiNote, 0, 255);
+                $updates['notes'] = $guest->notes ? $guest->notes . "\n" . $note : $note;
+            }
+            $guest->update($updates);
+
             \App\Models\GuestMessage::create([
                 'event_id' => $guest->event_id,
                 'guest_id' => $guest->id,
-                'direction' => 'out',
-                'author' => 'bot',
-                'body' => mb_substr($botReply, 0, 4000),
+                'direction' => 'in',
+                'author' => 'guest',
+                'body' => mb_substr($storedIncoming, 0, 4000),
             ]);
-        }
+            if ($botReply) {
+                \App\Models\GuestMessage::create([
+                    'event_id' => $guest->event_id,
+                    'guest_id' => $guest->id,
+                    'direction' => 'out',
+                    'author' => 'bot',
+                    'body' => mb_substr($botReply, 0, 4000),
+                ]);
+            }
 
-        return $response;
+            return $response;
+        };
+
+        try {
+            return \Illuminate\Support\Facades\Cache::lock("wa:guest_lock:{$guest->id}", 20)->block(12, $processGuest);
+        } catch (\Throwable $e) {
+            return $processGuest();
+        }
     }
 
     // From this length a guest's WhatsApp message is treated as a personal note (saved and forwarded)
@@ -477,6 +531,9 @@ class RsvpController extends Controller
     // Set by replyToGuest when the message needs a person (comment or question after answering):
     // it is highlighted in the panel's "Mensajes" inbox
     private bool $needsPerson = false;
+
+    // Short operational note detected by AI (e.g. seating request or companion change < 80 chars)
+    private ?string $aiNote = null;
 
     private const HEADCOUNT_WORDS = ['uno' => 1, 'una' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10];
 
@@ -545,15 +602,27 @@ class RsvpController extends Controller
     {
         $event = $guest->event;
 
-        // Already answered (confirmed with menu, or declined): the automatic conversation is over. People
-        // thought a person was writing, so the bot says clearly it's an automatic chat that ended
-        // A person of the organization is chatting with this guest (wrote from the panel in the last 24 h):
-        // the bot doesn't interrupt that conversation with automatic notices
-        $humanChat = \App\Models\GuestMessage::where('guest_id', $guest->id)->where('author', 'planner')
-            ->where('created_at', '>=', now()->subDay())->exists();
-        if ($humanChat && ($guest->conversation_state ?? null) === 'completed' && $guest->status !== 'pending') {
-            $this->needsPerson = true;
-            return response()->json(['processed' => false, 'reason' => 'Chat with a person from the panel']);
+        $coupleNames = $event ? ($event->couple_names ?? $event->title) : 'los novios';
+        $locationText = ($event && !empty($event->location)) ? "\n📍 *Lugar:* {$event->location}" : "";
+        $msgClean = mb_strtolower(trim($message));
+
+        // A person of the organization is chatting with this guest:
+        // - Completed chat: pause bot for 24 h so it never interrupts with automatic notices.
+        // - Pending / mid-flow chat: if the planner wrote in the last 2 h, pause bot for conversational
+        //   replies so the planner can finish talking (explicit "1"/"2" still works).
+        $lastPlannerMsg = \App\Models\GuestMessage::where('guest_id', $guest->id)
+            ->where('author', 'planner')
+            ->where('created_at', '>=', now()->subDay())
+            ->latest('id')
+            ->first();
+        if ($lastPlannerMsg) {
+            $isCompleted = ($guest->conversation_state ?? null) === 'completed' && $guest->status !== 'pending';
+            $isExplicitQuickOption = in_array($msgClean, ['1', '1️⃣', '2', '2️⃣'], true);
+            $recentActiveChat = $lastPlannerMsg->created_at && $lastPlannerMsg->created_at->gte(now()->subHours(2));
+            if ($isCompleted || ($recentActiveChat && !$isExplicitQuickOption)) {
+                $this->needsPerson = true;
+                return response()->json(['processed' => false, 'reason' => 'Chat with a person from the panel']);
+            }
         }
 
         if ($event && !$event->is_enabled) {
@@ -563,10 +632,6 @@ class RsvpController extends Controller
                 'reply' => GuestMessages::eventPaused($guest)
             ]);
         }
-
-        $coupleNames = $event ? ($event->couple_names ?? $event->title) : 'los novios';
-        $locationText = ($event && !empty($event->location)) ? "\n📍 *Lugar:* {$event->location}" : "";
-        $msgClean = mb_strtolower(trim($message));
 
         // "Ver invitación" (button of the official API greeting): the invitation configured in the event,
         // with its photo, exactly as it is sent through the Baileys bot
@@ -605,6 +670,46 @@ class RsvpController extends Controller
                 }
             } catch (\Exception $e) {
                 // Ignore date parsing error
+            }
+        }
+
+        // Pure emojis / punctuation without letters or numbers (e.g. "🙌", "👍", "...")
+        if (!preg_match('/[\p{L}\p{N}]/u', $message)) {
+            if ($currentState === 'awaiting_dietary') {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Emoji-only reply in dietary state',
+                    'reply' => GuestMessages::thanksAskMenuAgain($guest),
+                ]);
+            }
+            if ($currentState === 'awaiting_count') {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Emoji-only reply in headcount state',
+                    'reply' => GuestMessages::askHeadcountAgain($guest),
+                ]);
+            }
+            if ($currentState === 'awaiting_attendance') {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Emoji-only reply in attendance state',
+                    'reply' => GuestMessages::askAttendance($guest, $event),
+                ]);
+            }
+            // On completed chats, stay silent for pure emoji reactions/acks
+            return response()->json(['processed' => false, 'reason' => 'Emoji-only reply on completed chat']);
+        }
+
+        // 1.5. Conversational AI (OpenAI): handles natural language replies, combined answers (e.g.
+        // "vamos 2 y soy celíaco"), event questions (dress code, timing, gifts) and edge cases.
+        // Literal quick-reply buttons ("1"/"2") stay on the 0 ms deterministic path; if OpenAI is
+        // disabled or unavailable, everything falls through to the built-in rules below.
+        $isExactQuickButton = $currentState === 'awaiting_attendance'
+            && in_array($msgClean, ['1', '1️⃣', '2', '2️⃣'], true);
+        if (!$isExactQuickButton && OpenAiWhatsAppService::isEnabled()) {
+            $aiResponse = $this->replyWithOpenAi($guest, $event, $message, $currentState);
+            if ($aiResponse !== null) {
+                return $aiResponse;
             }
         }
 
@@ -712,6 +817,16 @@ class RsvpController extends Controller
 
         // While asking the menu, "No" means "no restrictions", not "I'm not going"
         $answeringMenu = $currentState === 'awaiting_dietary' && $guest->status === 'confirmed';
+
+        // Hesitant / conditional replies ("si consigo niñera voy", "todavía no sé", "te aviso") must not be
+        // confirmed or declined prematurely
+        if ($currentState === 'awaiting_attendance' && $this->isUncertainAttendance($msgClean)) {
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Uncertain or conditional attendance reply',
+                'reply' => GuestMessages::uncertainAttendance($guest, $event),
+            ]);
+        }
 
         // 3. Check for direct decline first to avoid positive matching on phrases like "no confirmo"
         // "Starts with 2 / no" only counts in very short answers ("2", "No", "No, gracias"): "2 personas vamos" or "No sé si llego, pero voy" are not a decline
@@ -828,7 +943,26 @@ class RsvpController extends Controller
                 return response()->json(['processed' => true, 'reason' => 'Headcount updated in menu step', 'reply' => GuestMessages::headcountSaved($guest, $people)]);
             }
 
-            $noDietary = in_array($msgClean, ['ninguna', 'ninguno', 'ningun', 'no', 'ninguna restriccion', 'normal', 'sin restriccion']);
+            $noDietary = (bool) preg_match('/^(ninguna|ninguno|ningun|ningún|no|nada|ninguna restricci[oó]n|sin restricci[oó]n|sin restricciones|normal|todo bien|como de todo|comemos de todo|est[aá]ndar)[.!,\s]*$/iu', $msgClean);
+            if (!$noDietary) {
+                // A question during the dietary step is not a dietary restriction
+                if (str_contains($message, '?')) {
+                    $this->needsPerson = true;
+                    return response()->json([
+                        'processed' => false,
+                        'reason' => 'Question in dietary state',
+                        'reply' => GuestMessages::eventInfo($guest, $event) . "\n\n" . GuestMessages::askMenu($guest),
+                    ]);
+                }
+                // Pure courtesy / thanks / emojis ("¡Gracias!", "Nos vemos!", "Genial") must not pollute dietary_restrictions
+                if (!$this->isValidDietaryText($message)) {
+                    return response()->json([
+                        'processed' => false,
+                        'reason' => 'Non-dietary courtesy text in dietary state',
+                        'reply' => GuestMessages::thanksAskMenuAgain($guest),
+                    ]);
+                }
+            }
             $dietaryText = $noDietary ? 'Sin restricciones' : trim($message);
 
             $guest->update([
@@ -861,6 +995,442 @@ class RsvpController extends Controller
             'reason' => 'Awaiting valid attendance option',
             'reply' => $reply
         ]);
+    }
+
+    /**
+     * Executes an OpenAI conversational decision while strictly enforcing all RSVP business rules
+     * (pass caps, deadlines, milestone checks, state transitions and automatic QR pass delivery).
+     * Returns null when OpenAI is unavailable so replyToGuest falls back to the deterministic rules.
+     */
+    private function replyWithOpenAi(Guest $guest, ?Event $event, string $message, string $currentState): ?\Illuminate\Http\JsonResponse
+    {
+        $deadline = $event?->rsvpDeadline();
+        $canChange = $guest->status !== 'attended' && (!$deadline || now()->lessThanOrEqualTo($deadline));
+        $isAttending = in_array($guest->status, ['confirmed', 'attended'], true);
+        $places = max(1, (int) $guest->passes);
+        $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=" . urlencode($guest->token);
+
+        $decision = (new OpenAiWhatsAppService())->interpretAndReply($guest, $event, $message, $currentState, $canChange);
+        if (!$decision) {
+            return null;
+        }
+
+        $action = $decision['action'];
+        $headcount = $decision['headcount'];
+        $dietary = $decision['dietary'];
+        $noDietary = $decision['no_dietary'];
+        $reply = $decision['reply'];
+        $msgClean = mb_strtolower(trim($message));
+
+        if ($decision['needs_human']) {
+            $this->needsPerson = true;
+        }
+        if (!empty($decision['important_note'])) {
+            $this->aiNote = $decision['important_note'];
+        }
+
+        // Guardrail: never lock in a confirmation or decline on clearly conditional/hesitant text
+        if ($currentState === 'awaiting_attendance' && in_array($action, ['confirm', 'decline'], true) && $this->isUncertainAttendance($msgClean)) {
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Uncertain attendance guarded (AI)',
+                'reply' => GuestMessages::uncertainAttendance($guest, $event),
+            ]);
+        }
+
+        // Guardrail: ignore invalid dietary strings (greetings, thanks, questions, URLs, pure symbols)
+        if (!$noDietary && $dietary !== null && !$this->isValidDietaryText($dietary)) {
+            $dietary = null;
+        }
+
+        if ($action === 'confirm') {
+            if ($currentState === 'completed' && !$canChange && !$isAttending) {
+                $this->needsPerson = true;
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Confirm attempt after deadline (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            // Already confirmed while asking for dietary restrictions: don't re-trigger confirmation
+            if ($isAttending && $currentState === 'awaiting_dietary') {
+                if ($noDietary || $dietary !== null) {
+                    $guest->update([
+                        'dietary_restrictions' => $noDietary ? 'Sin restricciones' : $dietary,
+                        'conversation_state' => 'completed',
+                    ]);
+                    return response()->json([
+                        'processed' => true,
+                        'status' => $guest->status,
+                        'conversation_state' => 'completed',
+                        'guest' => $guest->fresh(),
+                        'reply' => $reply,
+                        'media_url' => $qrUrl,
+                    ]);
+                }
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Confirm while awaiting dietary (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            $confAdults = $guest->adults > 0 ? $guest->adults : 1;
+            $confPasses = max(1, (int) $guest->adults + (int) $guest->youth + (int) $guest->children);
+
+            $validHeadcount = null;
+            $askedOverCap = false;
+            if ($headcount !== null && $headcount > $confPasses) {
+                $this->needsPerson = true;
+                $askedOverCap = true;
+            } elseif ($headcount !== null && $headcount >= 1) {
+                $validHeadcount = $headcount;
+            }
+
+            $hasDietaryAnswer = $noDietary || ($dietary !== null && $dietary !== '');
+            $askHeadcount = $confPasses > 1 && $validHeadcount === null && !$askedOverCap;
+            $nextState = $askHeadcount ? 'awaiting_count' : ($hasDietaryAnswer ? 'completed' : 'awaiting_dietary');
+
+            \Illuminate\Support\Facades\Cache::forget("headcount_ask:{$guest->id}");
+            \Illuminate\Support\Facades\Cache::forget("chat_closed:{$guest->id}");
+
+            $update = [
+                'status' => 'confirmed',
+                'conversation_state' => $nextState,
+                'confirmed_adults' => $confAdults,
+                'confirmed_youth' => $guest->youth,
+                'confirmed_children' => $guest->children,
+                'confirmed_passes' => $confPasses,
+            ];
+            if ($hasDietaryAnswer) {
+                $update['dietary_restrictions'] = $noDietary ? 'Sin restricciones' : $dietary;
+            }
+
+            $guest->update($update);
+            if ($validHeadcount !== null) {
+                $this->applyHeadcount($guest, $validHeadcount);
+            }
+
+            EventMilestoneService::checkMilestone($guest->event_id);
+
+            return response()->json([
+                'processed' => true,
+                'status' => 'confirmed',
+                'conversation_state' => $guest->conversation_state,
+                'guest' => $guest->fresh(),
+                'reply' => $reply,
+                'media_url' => $qrUrl,
+            ]);
+        }
+
+        if ($action === 'decline') {
+            if ($currentState === 'completed' && !$canChange) {
+                $this->needsPerson = true;
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Decline attempt after deadline (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            $guest->update([
+                'status' => 'declined',
+                'conversation_state' => 'completed',
+                'confirmed_adults' => 0,
+                'confirmed_youth' => 0,
+                'confirmed_children' => 0,
+                'confirmed_passes' => 0,
+            ]);
+
+            return response()->json([
+                'processed' => true,
+                'status' => 'declined',
+                'conversation_state' => 'completed',
+                'guest' => $guest->fresh(),
+                'reply' => $reply,
+            ]);
+        }
+
+        if ($action === 'update_headcount') {
+            if ($headcount === null || $headcount < 1) {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Headcount not specified (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            if ($headcount > $places) {
+                $this->needsPerson = true;
+                return response()->json([
+                    'processed' => true,
+                    'reason' => 'Headcount over invitation (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            if ($currentState === 'completed' && !$canChange) {
+                $this->needsPerson = true;
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Headcount change after deadline (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            $newlyConfirmed = false;
+            if (!$isAttending) {
+                $guest->update(['status' => 'confirmed']);
+                EventMilestoneService::checkMilestone($guest->event_id);
+                $newlyConfirmed = true;
+            }
+
+            $this->applyHeadcount($guest, $headcount);
+
+            $hasDietaryAnswer = $noDietary || ($dietary !== null && $dietary !== '');
+            $attachQr = $newlyConfirmed;
+            if ($hasDietaryAnswer) {
+                $guest->update([
+                    'dietary_restrictions' => $noDietary ? 'Sin restricciones' : $dietary,
+                    'conversation_state' => 'completed',
+                ]);
+                $attachQr = true;
+            } elseif ($currentState === 'awaiting_count' || $newlyConfirmed) {
+                $guest->update(['conversation_state' => 'awaiting_dietary']);
+            }
+
+            $payload = [
+                'processed' => true,
+                'reason' => 'Headcount updated (AI)',
+                'status' => $guest->status,
+                'conversation_state' => $guest->conversation_state,
+                'guest' => $guest->fresh(),
+                'reply' => $reply,
+            ];
+            if ($attachQr) {
+                $payload['media_url'] = $qrUrl;
+            }
+
+            return response()->json($payload);
+        }
+
+        if ($action === 'save_dietary') {
+            if (!$isAttending && $currentState !== 'awaiting_dietary') {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Dietary before confirmation (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+
+            if (!$noDietary && $dietary === null && !$this->isValidDietaryText($message)) {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Non-dietary courtesy text guarded (AI)',
+                    'reply' => GuestMessages::thanksAskMenuAgain($guest),
+                ]);
+            }
+
+            $dietaryText = $noDietary ? 'Sin restricciones' : ($dietary ?: trim($message));
+            $guest->update([
+                'dietary_restrictions' => $dietaryText,
+                'conversation_state' => 'completed',
+            ]);
+
+            return response()->json([
+                'processed' => true,
+                'status' => $guest->status,
+                'conversation_state' => 'completed',
+                'guest' => $guest->fresh(),
+                'reply' => $reply,
+                'media_url' => $qrUrl,
+            ]);
+        }
+
+        if ($action === 'request_qr') {
+            if ($isAttending) {
+                return response()->json([
+                    'processed' => true,
+                    'reason' => 'QR requested (AI)',
+                    'reply' => $reply,
+                    'media_url' => $qrUrl,
+                ]);
+            }
+
+            return response()->json([
+                'processed' => false,
+                'reason' => 'QR requested before confirmation (AI)',
+                'reply' => $reply,
+            ]);
+        }
+
+        if ($action === 'event_question') {
+            return response()->json([
+                'processed' => true,
+                'reason' => 'Event question answered (AI)',
+                'reply' => $reply,
+            ]);
+        }
+
+        if ($action === 'clarify') {
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Awaiting clarification (AI)',
+                'reply' => $reply,
+            ]);
+        }
+
+        // human_handoff: flag for the planner; once the conversation is completed, reply at most once per day
+        $this->needsPerson = true;
+        if ($currentState === 'completed') {
+            if (\Illuminate\Support\Facades\Cache::add("chat_closed:{$guest->id}", true, now()->addDay())) {
+                return response()->json([
+                    'processed' => true,
+                    'reason' => 'Human handoff after completion (AI)',
+                    'reply' => $reply,
+                ]);
+            }
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Conversation finished: no answer (AI)',
+            ]);
+        }
+
+        return response()->json([
+            'processed' => true,
+            'reason' => 'Human handoff (AI)',
+            'reply' => $reply,
+        ]);
+    }
+
+    /**
+     * Handles voice notes, images, videos, documents or stickers sent without text so they are
+     * logged in the panel, flagged for attention, and politely answered instead of silently dropped.
+     */
+    private function replyToMediaOnly(Guest $guest, ?Event $event, string $mediaType): \Illuminate\Http\JsonResponse
+    {
+        $currentState = $guest->conversation_state ?? 'awaiting_attendance';
+        if ($guest->status === 'pending') {
+            $currentState = 'awaiting_attendance';
+        }
+
+        // Stickers on already-completed chats are usually friendly reactions: log silently, don't nag
+        if ($mediaType === 'sticker' && $currentState === 'completed') {
+            return response()->json(['processed' => false, 'reason' => 'Sticker on completed chat']);
+        }
+
+        $this->needsPerson = true;
+
+        // Respect active human chat from the panel
+        $lastPlannerMsg = \App\Models\GuestMessage::where('guest_id', $guest->id)
+            ->where('author', 'planner')
+            ->where('created_at', '>=', now()->subDay())
+            ->latest('id')
+            ->first();
+        if ($lastPlannerMsg) {
+            $isCompleted = $currentState === 'completed' && $guest->status !== 'pending';
+            $recentActiveChat = $lastPlannerMsg->created_at && $lastPlannerMsg->created_at->gte(now()->subHours(2));
+            if ($isCompleted || $recentActiveChat) {
+                return response()->json(['processed' => false, 'reason' => 'Media during active human chat']);
+            }
+        }
+
+        if ($event && !$event->is_enabled) {
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Event is disabled',
+                'reply' => GuestMessages::eventPaused($guest),
+            ]);
+        }
+
+        if ($event && $event->event_date) {
+            try {
+                if (now()->greaterThan(\Carbon\Carbon::parse($event->event_date)->endOfDay())) {
+                    return response()->json([
+                        'processed' => true,
+                        'reason' => 'Event date has passed',
+                        'reply' => GuestMessages::eventPassed($guest, $event),
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                // Ignore date parsing error
+            }
+        }
+
+        // Avoid spamming if a guest sends several photos or stickers in a row
+        if (!\Illuminate\Support\Facades\Cache::add("media_notice:{$guest->id}", true, now()->addMinutes(10))) {
+            return response()->json(['processed' => false, 'reason' => 'Media notice already sent recently']);
+        }
+
+        return response()->json([
+            'processed' => false,
+            'reason' => "Unsupported media without text ({$mediaType})",
+            'reply' => GuestMessages::cannotProcessMedia($guest, $event, $mediaType, $currentState),
+        ]);
+    }
+
+    /**
+     * Removes zero-width characters and normalizes whitespace on incoming WhatsApp messages.
+     */
+    private function normalizeIncomingText(string $raw): string
+    {
+        $clean = preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{FEFF}]/u', '', $raw) ?? $raw;
+        $clean = preg_replace('/[ \t]+/u', ' ', $clean) ?? $clean;
+        $clean = preg_replace("/\r\n?/", "\n", $clean) ?? $clean;
+        return trim($clean);
+    }
+
+    /**
+     * Detects hesitant or conditional attendance replies ("si consigo niñera voy", "todavía no sé",
+     * "te aviso mañana") so the bot does not lock them in as confirmed or declined prematurely.
+     */
+    private function isUncertainAttendance(string $msgClean): bool
+    {
+        // Explicit firm confirmation ("voy seguro", "confirmo") unless paired with a future-date deferral
+        $hasFutureDeferral = (bool) preg_match('/\b(confirmo|confirmamos|aviso|avisamos)\s+(ma[ñn]ana|despu[eé]s|luego|m[aá]s adelante|m[aá]s tarde|en unos d[ií]as|esta semana|la semana)\b/iu', $msgClean);
+        if (!$hasFutureDeferral && preg_match('/\b(confirmo|confirmamos|voy seguro|vamos seguro|asistimos seguro)\b/iu', $msgClean)) {
+            return false;
+        }
+
+        return $hasFutureDeferral || (bool) preg_match(
+            '/\b(todav[ií]a no s[eé]|a[uú]n no s[eé]|no s[eé] si|no estoy segur[oa]|no estamos segur[oa]s|te aviso|les aviso|aviso ma[ñn]ana|aviso despu[eé]s|aviso luego|capaz que|tal vez|quiz[aá]s?|depende de|tengo que ver|voy a ver|vamos a ver|veremos|si consigo|si puedo voy|si podemos vamos|si llego voy|si me dan permiso|ojal[aá] pueda|ojal[aá] podamos|creo que s[ií]|creo que no)\b/iu',
+            $msgClean
+        );
+    }
+
+    /**
+     * True when the text is only emojis/punctuation or a short courtesy/thanks acknowledgement
+     * without real RSVP or dietary content (e.g. "¡Muchas gracias! 🙌", "Genial, nos vemos!").
+     */
+    private function isCourtesyOrEmojiOnly(string $text): bool
+    {
+        $stripped = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', mb_strtolower($text)) ?? '';
+        $stripped = trim(preg_replace('/\s+/u', ' ', $stripped) ?? '');
+        if ($stripped === '') {
+            return true;
+        }
+
+        return (bool) preg_match(
+            '/^(?:(?:hola+|buenas?|buen d[ií]a|buenas tardes|buenas noches|muchas gracias|much[ií]simas gracias|mil gracias|gracias+|gracias a vos|gracias a ustedes|genial|buen[ií]simo|perfecto|excelente|ok|okey|okay|dale|listo|b[aá]rbaro|s[uú]per|divino|hermoso|qu[eé] lindo|que lindo|qu[eé] emoci[oó]n|que emoci[oó]n|nos vemos|nos vemos ah[ií]|ah[ií] nos vemos|ah[ií] estaremos|un abrazo|abrazos|besos|saludos|bendiciones|felicidades|felicitaciones|am[eé]n|de nada|todo bien|b[aá]rbaro)\s*)+$/iu',
+            $stripped
+        );
+    }
+
+    /**
+     * Validates that a string extracted for dietary_restrictions is genuine menu information
+     * rather than a courtesy reply, emoji, question, or URL.
+     */
+    private function isValidDietaryText(string $text): bool
+    {
+        $clean = trim($text);
+        if ($clean === '' || !preg_match('/\p{L}{2,}/u', $clean)) {
+            return false;
+        }
+        if (str_contains($clean, '?') || preg_match('#https?://#i', $clean)) {
+            return false;
+        }
+        return !$this->isCourtesyOrEmojiOnly($clean);
     }
 
 
@@ -927,7 +1497,7 @@ class RsvpController extends Controller
             return response()->json([
                 'processed' => false,
                 'reason' => 'LID phone not found',
-                'reply' => "Mmm, no encontramos ese número en la lista de invitados 🤔\n¿Nos pasás el número exacto al que te llegó la invitación? (ej: *0981 123456*)"
+                'reply' => "Mmm, no encontré ese número en la lista de invitados 🤔\n¿Me pasás el número exacto al que te llegó la invitación? (ej: *0981 123456*)\n\n🤖 _Asistente automático de confirmaciones._"
             ]);
         }
 
@@ -937,7 +1507,7 @@ class RsvpController extends Controller
         return response()->json([
             'processed' => false,
             'reason' => 'Unknown WhatsApp LID, asked for phone',
-            'reply' => "¡Hola! 😊 Para encontrar tu invitación, ¿nos pasás tu *número de teléfono*? (el mismo al que te llegó la invitación, ej: *0981 123456*)"
+            'reply' => "¡Hola! 🤖 Soy el *asistente automático de confirmaciones*.\n\nWhatsApp ocultó tu número en este chat: para encontrar tu invitación, ¿me pasás tu *número de teléfono*? (el mismo al que te llegó la invitación, ej: *0981 123456*)"
         ]);
     }
 

@@ -51,4 +51,12 @@ return [
         'api_key' => env('GEMINI_API_KEY'),
     ],
 
+    // OpenAI: conversational AI assistant for incoming WhatsApp RSVP messages
+    'openai' => [
+        'api_key' => env('OPEN_AI_API_KEY', env('OPENAI_API_KEY')),
+        'model' => env('OPENAI_MODEL', 'gpt-4o-mini'),
+        'whisper_model' => env('OPENAI_WHISPER_MODEL', 'whisper-1'),
+        'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+    ],
+
 ];

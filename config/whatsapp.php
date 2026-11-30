@@ -23,6 +23,17 @@ return [
     // go out; incoming messages are still saved so they can be read and answered there.
     'automation' => (bool) env('WHATSAPP_AUTOMATION_ENABLED', true),
 
+    // true = use OpenAI (OPEN_AI_API_KEY) to understand natural WhatsApp messages and craft warm replies,
+    // with automatic fallback to the built-in rules if OpenAI is unconfigured or times out.
+    'ai_enabled' => (bool) env('WHATSAPP_AI_ENABLED', true),
+    'ai_timeout' => (int) env('WHATSAPP_AI_TIMEOUT', 10),
+
+    // Transcribe incoming voice notes with OpenAI Whisper before deciding the RSVP response
+    'audio_transcription' => (bool) env('WHATSAPP_AUDIO_TRANSCRIPTION', true),
+
+    // Seconds to group rapid consecutive messages from the same guest into one before replying (Cloud API)
+    'debounce_seconds' => (int) env('WHATSAPP_DEBOUNCE_SECONDS', 5),
+
     'cloud' => [
         // false = everything goes through the Baileys bot, even with the Cloud credentials loaded
         'enabled' => (bool) env('WHATSAPP_CLOUD_ENABLED', true),
