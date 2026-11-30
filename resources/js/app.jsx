@@ -43,11 +43,11 @@ function Dashboard({ user, onLogout }) {
     const [loading, setLoading] = useState(true);
     const isHostess = user?.role === 'hostess';
     const isEventActive = activeEvent ? (activeEvent.is_active !== false) : true;
-    const isEventView = ['dashboard', 'guests', 'tables', 'timing', 'invitation', 'ai-list', 'whatsapp', 'messages'].includes(activeTab);
     // Confirmation chatbot on? While it's off only the "WhatsApp" module sends (manual messages)
     const botOn = user?.whatsapp_automation === true;
     // Anfitriona: her only screen is the guest list of her assigned events
     const [activeTab, setActiveTab] = useState(isHostess ? 'guests' : 'dashboard');
+    const isEventView = ['dashboard', 'guests', 'tables', 'timing', 'invitation', 'ai-list', 'whatsapp', 'messages'].includes(activeTab);
 
     useEffect(() => {
         if (isHostess && !['guests', 'app'].includes(activeTab)) setActiveTab('guests');
