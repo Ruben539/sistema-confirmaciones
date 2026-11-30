@@ -1040,12 +1040,19 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-rose-50/40 dark:bg-zinc-950 flex items-center justify-center p-4 font-sans">
-                <div className="flex flex-col items-center gap-3">
-                    <Heart className="w-12 h-12 text-rose-500 animate-bounce" />
-                    <span className="text-sm font-black tracking-wide text-zinc-600 dark:text-zinc-300">
-                        Cargando invitación interactiva...
-                    </span>
+            <div className="min-h-screen bg-[#FAF6F1] dark:bg-[#0D0A0B] flex items-center justify-center p-4 font-sans">
+                <div className="flex flex-col items-center gap-4 text-center">
+                    <div className="w-16 h-16 rounded-full bg-rose-500/10 dark:bg-amber-300/10 border border-rose-300/40 dark:border-amber-200/25 flex items-center justify-center shadow-inner animate-seal-pulse">
+                        <Heart className="w-7 h-7 text-rose-600 dark:text-amber-200 fill-rose-500/20 dark:fill-amber-200/20" />
+                    </div>
+                    <div className="space-y-1">
+                        <div className="font-serif-luxury text-lg font-semibold text-stone-800 dark:text-amber-50">
+                            Preparando tu invitación
+                        </div>
+                        <span className="text-[11px] uppercase tracking-[0.22em] text-stone-500 dark:text-stone-400">
+                            Un instante por favor…
+                        </span>
+                    </div>
                 </div>
             </div>
         );
@@ -1053,11 +1060,17 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
     if (error || !data) {
         return (
-            <div className="min-h-screen bg-rose-50/40 dark:bg-zinc-950 flex items-center justify-center p-4 font-sans">
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-8 max-w-md text-center shadow-xl">
-                    <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-3" />
-                    <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Invitación No Encontrada</h2>
-                    <p className="text-xs text-zinc-500 mt-2">{error || 'El enlace que abriste no existe o ha expirado.'}</p>
+            <div className="min-h-screen bg-[#FAF6F1] dark:bg-[#0D0A0B] flex items-center justify-center p-4 font-sans">
+                <div className="inv-surface border rounded-[2rem] p-8 sm:p-10 max-w-md text-center space-y-3">
+                    <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-300/40 flex items-center justify-center mx-auto">
+                        <AlertCircle className="w-7 h-7 text-rose-500" />
+                    </div>
+                    <h2 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-white">
+                        Invitación no encontrada
+                    </h2>
+                    <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+                        {error || 'El enlace que abriste no existe o ha expirado.'}
+                    </p>
                 </div>
             </div>
         );
@@ -1067,11 +1080,11 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
     // Invitation Visual Theme & Styles
     const invitationStyles = event?.invitation_styles || {};
-    const primaryColor = invitationStyles.primary_color || '#F43F5E';
-    const secondaryColor = invitationStyles.secondary_color || '#FB7185';
-    const fontFam = invitationStyles.font_family || 'sans';
-    const envelopeColor = invitationStyles.envelope_color || '#3F2817';
-    const envelopeSealColor = invitationStyles.envelope_seal_color || '#D97706';
+    const primaryColor = invitationStyles.primary_color || '#9F1239';
+    const secondaryColor = invitationStyles.secondary_color || '#D97706';
+    const fontFam = invitationStyles.font_family || 'serif';
+    const envelopeColor = invitationStyles.envelope_color || '#2B1820';
+    const envelopeSealColor = invitationStyles.envelope_seal_color || '#C89B54';
     const fontHeadingClass = fontFam === 'serif' ? 'font-serif-luxury' : fontFam === 'script' ? 'font-script-romantic' : 'font-sans';
     const customBg = invitationStyles.background_value;
     const invitationDateInfo = formatInvitationDate(event?.event_date, invitationStyles.hero_time);
@@ -1079,13 +1092,25 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
     return (
         <div 
-            className={`min-h-screen text-zinc-900 dark:text-white font-sans transition-colors pb-16 relative ${
-                advancedDesign ? `inv-themed ${invitationStyles.card_style === 'glass' ? 'inv-glass' : ''} ${event.cover_photo_url ? '' : 'inv-no-cover'}` : ''
+            className={`min-h-screen text-stone-900 dark:text-stone-100 font-sans transition-colors pb-20 relative ${
+                advancedDesign ? `inv-themed ${invitationStyles.card_style === 'glass' ? 'inv-glass' : ''} ${event.cover_photo_url ? '' : 'inv-no-cover'}` : 'bg-[#FAF6F1] dark:bg-[#0D0A0B]'
             }`}
-            style={advancedDesign ? buildThemeStyle(invitationStyles) : {
-                background: customBg || 'linear-gradient(180deg, rgba(255, 241, 242, 0.6) 0%, rgb(250, 250, 249) 50%, rgba(254, 243, 199, 0.4) 100%)',
-            }}
+            style={advancedDesign ? buildThemeStyle(invitationStyles) : (customBg ? { background: customBg } : undefined)}
         >
+            {/* Subtle Atelier Canvas Glows (default mode only) */}
+            {!advancedDesign && !customBg && (
+                <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+                    <div className="absolute -top-32 -left-24 w-[28rem] h-[28rem] rounded-full bg-rose-200/35 dark:bg-rose-950/25 blur-3xl" />
+                    <div className="absolute top-1/2 -right-24 w-[26rem] h-[26rem] rounded-full bg-amber-200/30 dark:bg-amber-950/15 blur-3xl" />
+                    <div
+                        className="absolute inset-0 opacity-[0.28] dark:opacity-[0.08]"
+                        style={{
+                            backgroundImage: 'radial-gradient(rgba(168, 128, 114, 0.25) 1px, transparent 1px)',
+                            backgroundSize: '28px 28px',
+                        }}
+                    />
+                </div>
+            )}
             {/* FIXED BACKGROUND LAYER FOR MOBILE & DESKTOP (smooth, no iOS jitter) */}
             {advancedDesign && (
                 <div 
@@ -1122,33 +1147,41 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
             {/* INTERACTIVE DIGITAL ENVELOPE / WELCOME POPUP (FOR COMPLIANT AUTOPLAY) */}
             {isEnvelopeEnabled && !isEnvelopeOpen && (
-                <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/95 backdrop-blur-2xl transition-all duration-700 select-none ${
+                <div className={`fixed inset-0 z-50 flex items-center justify-center p-5 bg-[#120B0E]/95 backdrop-blur-2xl transition-all duration-700 select-none ${
                     isOpeningEnvelope ? 'opacity-0 scale-105 pointer-events-none' : 'opacity-100 scale-100'
                 }`}>
                     {/* Background Cover Photo Blur */}
                     {event.cover_photo_url && (
                         <div 
-                            className="absolute inset-0 bg-cover bg-center opacity-30 filter blur-2xl pointer-events-none"
+                            className="absolute inset-0 bg-cover bg-center opacity-30 filter blur-2xl scale-105 pointer-events-none"
                             style={{ backgroundImage: `url(${event.cover_photo_url})` }}
                         />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-zinc-950/90 to-black pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#1A0F14]/85 via-[#120B0E]/90 to-black/95 pointer-events-none" />
 
-                    <div className="relative z-10 w-full max-w-md mx-auto text-center space-y-6">
+                    {/* Subtle Outer Gilded Frame */}
+                    <div className="pointer-events-none absolute inset-4 sm:inset-7 rounded-[2rem] border border-amber-200/15" />
+
+                    <div className="relative z-10 w-full max-w-md mx-auto text-center space-y-6 animate-fade-in">
                         {/* Header Tag */}
-                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-amber-400/40 bg-amber-500/10 text-amber-300 text-xs font-black uppercase tracking-widest shadow-lg">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-amber-200/30 bg-amber-200/[0.08] text-amber-200 text-[10px] font-bold uppercase tracking-[0.26em] shadow-lg">
+                            <Sparkles className="w-3 h-3 text-amber-300" />
                             <span>Invitación Especial</span>
-                            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                            <Sparkles className="w-3 h-3 text-amber-300" />
                         </div>
 
                         {/* Event Title / Names */}
-                        <div>
-                            <h1 className={`text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 tracking-tight leading-tight drop-shadow-lg ${fontHeadingClass}`}>
+                        <div className="space-y-2">
+                            {guest && (
+                                <div className="font-script-romantic text-2xl sm:text-3xl text-amber-200/90 leading-none">
+                                    Para {guest.name}
+                                </div>
+                            )}
+                            <h1 className={`text-4xl sm:text-5xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-amber-100 via-[#F5D7A1] to-amber-100 tracking-tight leading-[1.1] drop-shadow-lg ${fontHeadingClass}`}>
                                 {event.couple_names || event.title}
                             </h1>
                             {event.event_date && (
-                                <p className="text-xs text-zinc-400 font-bold tracking-widest uppercase mt-2">
+                                <p className="text-[11px] text-stone-300/80 font-semibold tracking-[0.22em] uppercase pt-1">
                                     {new Date(event.event_date + 'T00:00:00').toLocaleDateString('es-AR', {
                                         weekday: 'long',
                                         day: 'numeric',
@@ -1159,72 +1192,81 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                             )}
                         </div>
 
-                        {/* Envelope Graphic Container with Wax Seal */}
+                        {/* Tactile Luxury Envelope with Real Diagonal V-Flap & Wax Seal */}
                         <div 
                             onClick={handleOpenEnvelope}
-                            className="relative mx-auto w-72 sm:w-80 h-48 sm:h-52 rounded-2xl border-2 shadow-2xl flex flex-col items-center justify-center cursor-pointer group transition-all hover:scale-[1.02] active:scale-[0.98]"
+                            className="relative mx-auto w-[19rem] sm:w-[21rem] h-48 sm:h-52 rounded-2xl border shadow-2xl flex flex-col items-center justify-center cursor-pointer group transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] overflow-hidden"
                             style={{
-                                backgroundColor: envelopeColor,
-                                borderColor: `${envelopeSealColor}70`,
-                                boxShadow: `0 20px 50px ${envelopeColor}90`
+                                background: `linear-gradient(155deg, ${envelopeColor}, #140B0F)`,
+                                borderColor: `${envelopeSealColor}65`,
+                                boxShadow: `0 28px 65px -16px rgba(0,0,0,0.8), 0 0 0 1px ${envelopeSealColor}25`
                             }}
                         >
-                            {/* Envelope Flap Highlight */}
-                            <div 
-                                className="absolute top-0 inset-x-0 h-20 rounded-t-2xl border-b"
-                                style={{
-                                    background: `linear-gradient(to bottom, ${envelopeSealColor}20, transparent)`,
-                                    borderColor: `${envelopeSealColor}35`
-                                }}
+                            {/* Inner Embossed Hairline */}
+                            <div
+                                className="pointer-events-none absolute inset-2.5 rounded-xl border"
+                                style={{ borderColor: `${envelopeSealColor}30` }}
                             />
-                            
+
+                            {/* Realistic Diagonal Envelope V-Flap & Bottom Fold SVG */}
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 340 210"
+                                fill="none"
+                                preserveAspectRatio="none"
+                                className="pointer-events-none absolute inset-0 w-full h-full"
+                            >
+                                <path d="M0 0L170 112L340 0" fill={`${envelopeSealColor}16`} />
+                                <path d="M0 0L170 112L340 0" stroke={`${envelopeSealColor}55`} strokeWidth="1.2" />
+                                <path d="M0 210L128 112M340 210L212 112" stroke={`${envelopeSealColor}28`} strokeWidth="1" />
+                            </svg>
+
                             {/* Wax Seal Centerpiece */}
-                            <div className="relative z-10 flex flex-col items-center gap-2">
+                            <div className="relative z-10 flex flex-col items-center gap-2.5 mt-5">
                                 <div 
                                     className="w-16 h-16 rounded-full flex items-center justify-center shadow-2xl border-2 text-white animate-seal-pulse group-hover:scale-110 transition-transform"
                                     style={{
-                                        backgroundColor: envelopeSealColor,
-                                        borderColor: '#ffffff66',
-                                        boxShadow: `0 10px 25px ${envelopeSealColor}80`
+                                        background: `radial-gradient(circle at 30% 30%, ${envelopeSealColor}, #784B14)`,
+                                        borderColor: 'rgba(255, 245, 224, 0.5)',
+                                        boxShadow: `0 12px 28px ${envelopeSealColor}75, inset 0 2px 6px rgba(255,255,255,0.35)`
                                     }}
                                 >
-                                    <Heart className="w-7 h-7 text-white fill-white" />
+                                    <Heart className="w-6 h-6 text-amber-50 fill-amber-50/90" />
                                 </div>
-                                <span className="text-[11px] font-black uppercase tracking-wider text-amber-200/90 group-hover:text-amber-100 transition-colors drop-shadow">
-                                    Tocar para abrir
+                                <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-amber-100/90 group-hover:text-white transition-colors drop-shadow">
+                                    Tocar el sello para abrir
                                 </span>
                             </div>
 
                             {/* Corner Flourishes */}
-                            <div className="absolute top-2 left-2 text-[10px] font-serif" style={{ color: `${envelopeSealColor}90` }}>✦</div>
-                            <div className="absolute top-2 right-2 text-[10px] font-serif" style={{ color: `${envelopeSealColor}90` }}>✦</div>
-                            <div className="absolute bottom-2 left-2 text-[10px] font-serif" style={{ color: `${envelopeSealColor}90` }}>✦</div>
-                            <div className="absolute bottom-2 right-2 text-[10px] font-serif" style={{ color: `${envelopeSealColor}90` }}>✦</div>
+                            <div className="absolute top-3 left-3.5 text-[10px] font-serif opacity-75" style={{ color: envelopeSealColor }}>✦</div>
+                            <div className="absolute top-3 right-3.5 text-[10px] font-serif opacity-75" style={{ color: envelopeSealColor }}>✦</div>
+                            <div className="absolute bottom-3 left-3.5 text-[10px] font-serif opacity-75" style={{ color: envelopeSealColor }}>✦</div>
+                            <div className="absolute bottom-3 right-3.5 text-[10px] font-serif opacity-75" style={{ color: envelopeSealColor }}>✦</div>
                         </div>
 
                         {/* CTA Button */}
-                        <div className="space-y-3 pt-2">
+                        <div className="space-y-3 pt-1">
                             <button
                                 type="button"
                                 onClick={handleOpenEnvelope}
-                                className="w-full sm:w-auto px-8 py-3.5 rounded-full text-white font-black text-xs uppercase tracking-widest shadow-xl transition-all hover:scale-105 active:scale-95 inline-flex items-center justify-center gap-2.5"
+                                className="w-full sm:w-auto px-9 py-3.5 rounded-full text-white font-bold text-xs uppercase tracking-[0.2em] shadow-xl transition-all hover:brightness-110 hover:scale-[1.02] active:scale-[0.98] inline-flex items-center justify-center gap-2.5 cursor-pointer"
                                 style={{
                                     background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
-                                    boxShadow: `0 10px 25px ${primaryColor}55`
+                                    boxShadow: `0 14px 32px ${primaryColor}55`
                                 }}
                             >
-                                <Mail className="w-4 h-4 text-white" />
+                                <MailOpen className="w-4 h-4 text-white" />
                                 <span>Abrir Invitación</span>
-                                <Music className="w-4 h-4 text-white animate-bounce" />
                             </button>
-                            <p className="text-[11px] text-zinc-400 flex items-center justify-center gap-1.5">
-                                <span>🎵</span>
-                                <span>Música de ambientación incluida</span>
+                            <p className="text-[11px] text-stone-400 flex items-center justify-center gap-1.5">
+                                <Music className="w-3.5 h-3.5 text-amber-300/80" />
+                                <span>Con música ambiental incluida</span>
                             </p>
                             <button
                                 type="button"
                                 onClick={() => setIsEnvelopeOpen(true)}
-                                className="text-[10px] text-zinc-500 hover:text-zinc-400 underline transition-colors"
+                                className="text-[11px] text-stone-500 hover:text-stone-300 underline underline-offset-4 transition-colors cursor-pointer"
                             >
                                 Entrar sin sonido
                             </button>
@@ -1594,186 +1636,229 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
             {/* HERO: FORMAL INVITATION CARD (ADVANCED DESIGN) OR CLASSIC COVER BANNER */}
             {isFormalCard ? (
-                <div className="relative z-10 w-full max-w-lg mx-auto pt-6 sm:pt-10 pb-4 px-4 sm:px-6">
+                <div className="relative z-10 w-full max-w-lg mx-auto pt-8 sm:pt-12 pb-5 px-4 sm:px-6 animate-fade-in">
                     <div 
-                        className={`rounded-3xl p-8 sm:p-12 text-center shadow-2xl border transition-all duration-300 relative overflow-hidden ${
+                        className={`rounded-[2rem] p-9 sm:p-12 text-center shadow-2xl border transition-all duration-300 relative overflow-hidden ${
                             invitationStyles.card_style === 'glass' ? 'backdrop-blur-xl' : ''
                         }`}
                         style={{
                             backgroundColor: 'var(--inv-card-bg)',
                             borderColor: 'var(--inv-border)',
-                            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                            boxShadow: '0 28px 65px -20px rgba(0, 0, 0, 0.25)',
                         }}
                     >
-                        {/* 1. Occasion / Tagline */}
-                        <div 
-                            className="text-[11px] sm:text-xs uppercase font-semibold mb-5 tracking-[0.22em] opacity-90"
-                            style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
-                        >
-                            {invitationStyles.hero_tagline || 'INVITA A SU FIESTA DE QUINCE'}
-                        </div>
+                        {/* Inner Letterpress Double Border & Corner Flourishes */}
+                        <div
+                            className="pointer-events-none absolute inset-3 sm:inset-4 rounded-[1.4rem] border opacity-70"
+                            style={{ borderColor: 'var(--inv-border)' }}
+                        />
+                        <span className="pointer-events-none absolute top-4 left-5 text-[10px] opacity-60" style={{ color: 'var(--inv-primary)' }}>✦</span>
+                        <span className="pointer-events-none absolute top-4 right-5 text-[10px] opacity-60" style={{ color: 'var(--inv-primary)' }}>✦</span>
+                        <span className="pointer-events-none absolute bottom-4 left-5 text-[10px] opacity-60" style={{ color: 'var(--inv-primary)' }}>✦</span>
+                        <span className="pointer-events-none absolute bottom-4 right-5 text-[10px] opacity-60" style={{ color: 'var(--inv-primary)' }}>✦</span>
 
-                        {/* 2. Main Name / Quinceañera / Pareja */}
-                        <h1 
-                            className="text-4xl sm:text-5xl md:text-6xl uppercase tracking-[0.1em] font-normal leading-none mb-1"
-                            style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
-                        >
-                            {event?.couple_names || event?.title}
-                        </h1>
-
-                        {/* 3. Cursive Subtitle / Surnames */}
-                        {invitationStyles.hero_subtitle && (
-                            <p 
-                                className="inv-script text-3xl sm:text-4xl md:text-5xl leading-tight -mt-1 mb-6"
-                                style={{ fontFamily: 'var(--inv-script-font)', color: 'var(--inv-heading)' }}
+                        <div className="relative z-10">
+                            {/* 1. Occasion / Tagline */}
+                            <div 
+                                className="text-[11px] sm:text-xs uppercase font-semibold mb-5 tracking-[0.26em] opacity-90"
+                                style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
                             >
-                                {invitationStyles.hero_subtitle}
-                            </p>
-                        )}
+                                {invitationStyles.hero_tagline || 'INVITA A SU CELEBRACIÓN'}
+                            </div>
 
-                        {/* 4. Day of Week in Script & Numeric Date */}
-                        {(invitationDateInfo.numericDate || invitationDateInfo.weekday) && (
-                            <div className="my-6 space-y-1">
-                                {invitationDateInfo.weekday && (
+                            {/* 2. Main Name / Quinceañera / Pareja */}
+                            <h1 
+                                className="text-4xl sm:text-5xl md:text-6xl uppercase tracking-[0.1em] font-normal leading-none mb-1"
+                                style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
+                            >
+                                {event?.couple_names || event?.title}
+                            </h1>
+
+                            {/* 3. Cursive Subtitle / Surnames */}
+                            {invitationStyles.hero_subtitle && (
+                                <p 
+                                    className="inv-script text-3xl sm:text-4xl md:text-5xl leading-tight -mt-1 mb-6"
+                                    style={{ fontFamily: 'var(--inv-script-font)', color: 'var(--inv-heading)' }}
+                                >
+                                    {invitationStyles.hero_subtitle}
+                                </p>
+                            )}
+
+                            {/* 4. Day of Week in Script & Numeric Date */}
+                            {(invitationDateInfo.numericDate || invitationDateInfo.weekday) && (
+                                <div className="my-6 space-y-1">
+                                    {invitationDateInfo.weekday && (
+                                        <div 
+                                            className="inv-script text-2xl sm:text-3xl leading-none"
+                                            style={{ fontFamily: 'var(--inv-script-font)', color: 'var(--inv-heading)' }}
+                                        >
+                                            {invitationDateInfo.weekday}
+                                        </div>
+                                    )}
                                     <div 
-                                        className="inv-script text-2xl sm:text-3xl leading-none"
-                                        style={{ fontFamily: 'var(--inv-script-font)', color: 'var(--inv-heading)' }}
+                                        className="text-3xl sm:text-4xl font-normal tracking-[0.16em]"
+                                        style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
                                     >
-                                        {invitationDateInfo.weekday}
+                                        {invitationDateInfo.numericDate}
                                     </div>
-                                )}
+                                </div>
+                            )}
+
+                            {/* 5. Location / Venue Name */}
+                            {event?.location && (
                                 <div 
-                                    className="text-3xl sm:text-4xl font-normal tracking-[0.14em]"
+                                    className="text-xs sm:text-sm uppercase tracking-[0.2em] font-semibold mt-5"
                                     style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
                                 >
-                                    {invitationDateInfo.numericDate}
+                                    {event.location.split(',')[0]}
                                 </div>
-                            </div>
-                        )}
+                            )}
 
-                        {/* 5. Location / Venue Name */}
-                        {event?.location && (
-                            <div 
-                                className="text-xs sm:text-sm uppercase tracking-[0.18em] font-semibold mt-5"
-                                style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
-                            >
-                                {event.location.split(',')[0]}
-                            </div>
-                        )}
-
-                        {/* 6. Event Time */}
-                        {(invitationStyles.hero_time || invitationDateInfo.time) && (
-                            <div 
-                                className="text-[11px] sm:text-xs uppercase tracking-[0.18em] font-medium mt-1 opacity-90"
-                                style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
-                            >
-                                {invitationStyles.hero_time || invitationDateInfo.time}
-                            </div>
-                        )}
-
-                        {/* 7. Dress Code */}
-                        {(event?.dress_code || invitationStyles.hero_dress_code) && (
-                            <div 
-                                className="text-[10px] sm:text-xs uppercase tracking-[0.2em] font-medium mt-6 opacity-85"
-                                style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
-                            >
-                                {event?.dress_code || invitationStyles.hero_dress_code}
-                            </div>
-                        )}
-
-                        {/* 8. Ornamental Divider */}
-                        <div className="flex items-center justify-center gap-3 mt-4 opacity-75">
-                            <div className="h-px w-10 sm:w-14" style={{ backgroundColor: 'var(--inv-border)' }} />
-                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" style={{ color: 'var(--inv-primary)' }}>
-                                <path d="M12 3C12 3 13.5 7 17 8.5C13.5 10 12 14 12 14C12 14 10.5 10 7 8.5C10.5 7 12 3 12 3Z" />
-                            </svg>
-                            <div className="h-px w-10 sm:w-14" style={{ backgroundColor: 'var(--inv-border)' }} />
-                        </div>
-
-                        {/* Welcome message / Dedicatoria if present */}
-                        {event?.welcome_message && (
-                            <p 
-                                className="text-xs sm:text-sm italic mt-5 max-w-sm mx-auto leading-relaxed opacity-85"
-                                style={{ color: 'var(--inv-muted)' }}
-                            >
-                                "{event.welcome_message}"
-                            </p>
-                        )}
-
-                        {/* Guest Personalized Greeting */}
-                        {guest && (
-                            <div className="mt-6 pt-4 border-t border-dashed" style={{ borderColor: 'var(--inv-border)' }}>
-                                <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--inv-text)' }}>
-                                    ¡Hola <span className="font-bold">{guest.name}</span>! Nos llena de alegría compartir este día con vos.
-                                </p>
-                            </div>
-                        )}
-
-                        {/* Spotify button if present */}
-                        {event?.spotify_url && (
-                            <div className="pt-4">
-                                <a
-                                    href={event.spotify_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold text-white transition-all shadow-md hover:scale-105"
-                                    style={{ backgroundColor: 'var(--inv-primary)' }}
+                            {/* 6. Event Time */}
+                            {(invitationStyles.hero_time || invitationDateInfo.time) && (
+                                <div 
+                                    className="text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium mt-1 opacity-90"
+                                    style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
                                 >
-                                    <Disc className="w-3.5 h-3.5 animate-spin-slow" />
-                                    <span>Escuchar Playlist en Spotify</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                </a>
+                                    {invitationStyles.hero_time || invitationDateInfo.time}
+                                </div>
+                            )}
+
+                            {/* 7. Dress Code */}
+                            {(event?.dress_code || invitationStyles.hero_dress_code) && (
+                                <div 
+                                    className="text-[10px] sm:text-xs uppercase tracking-[0.22em] font-medium mt-6 opacity-85"
+                                    style={{ fontFamily: 'var(--inv-heading-font)', color: 'var(--inv-heading)' }}
+                                >
+                                    {event?.dress_code || invitationStyles.hero_dress_code}
+                                </div>
+                            )}
+
+                            {/* 8. Ornamental Divider */}
+                            <div className="flex items-center justify-center gap-3 mt-5 opacity-80">
+                                <div className="h-px w-12 sm:w-16" style={{ backgroundColor: 'var(--inv-border)' }} />
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" style={{ color: 'var(--inv-primary)' }}>
+                                    <path d="M12 3C12 3 13.5 7 17 8.5C13.5 10 12 14 12 14C12 14 10.5 10 7 8.5C10.5 7 12 3 12 3Z" />
+                                </svg>
+                                <div className="h-px w-12 sm:w-16" style={{ backgroundColor: 'var(--inv-border)' }} />
                             </div>
-                        )}
+
+                            {/* Welcome message / Dedicatoria if present */}
+                            {event?.welcome_message && (
+                                <p 
+                                    className="text-xs sm:text-sm italic mt-5 max-w-sm mx-auto leading-relaxed opacity-90"
+                                    style={{ color: 'var(--inv-muted)' }}
+                                >
+                                    “{event.welcome_message}”
+                                </p>
+                            )}
+
+                            {/* Guest Personalized Greeting */}
+                            {guest && (
+                                <div className="mt-6 pt-4 border-t border-dashed" style={{ borderColor: 'var(--inv-border)' }}>
+                                    <p className="text-xs sm:text-sm font-medium leading-relaxed" style={{ color: 'var(--inv-text)' }}>
+                                        ¡Hola, <span className="font-bold">{guest.name}</span>! Nos llena de alegría compartir este día con vos.
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Spotify button if present */}
+                            {event?.spotify_url && (
+                                <div className="pt-5">
+                                    <a
+                                        href={event.spotify_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold text-white transition-all shadow-md hover:brightness-110 hover:scale-[1.02]"
+                                        style={{ backgroundColor: 'var(--inv-primary)' }}
+                                    >
+                                        <Disc className="w-3.5 h-3.5 animate-spin-slow" />
+                                        <span>Escuchar Playlist en Spotify</span>
+                                        <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             ) : (
-                /* HERO COVER BANNER (CLASSIC) */
-                <div className="relative w-full min-h-[500px] sm:min-h-[580px] flex items-center justify-center text-center overflow-hidden">
+                /* HERO COVER BANNER (CLASSIC LUXURY EDITORIAL) */
+                <div className="relative w-full min-h-[540px] sm:min-h-[620px] flex items-center justify-center text-center overflow-hidden">
                     {/* Background Image / Cover */}
                     {event.cover_photo_url ? (
                         <div className="absolute inset-0">
                             <img 
                                 src={event.cover_photo_url} 
                                 alt={event.couple_names || event.title}
-                                className="w-full h-full object-cover"
+                                className="w-full h-full object-cover scale-[1.02]"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/90 dark:to-zinc-950" />
+                            <div className="absolute inset-0 bg-gradient-to-b from-[#140B0E]/65 via-[#140B0E]/40 to-[#140B0E]/92 dark:to-[#0D0A0B]" />
                         </div>
                     ) : (
-                        <div className="inv-hero-default absolute inset-0 bg-gradient-to-b from-rose-900 via-zinc-950 to-zinc-950">
-                            <div className="absolute -top-40 -right-40 w-96 h-96 bg-rose-500/20 rounded-full blur-3xl" />
-                            <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-amber-500/20 rounded-full blur-3xl" />
+                        <div className="inv-hero-default absolute inset-0 bg-gradient-to-b from-[#2B1820] via-[#1C1015] to-[#120B0E]">
+                            <div className="absolute -top-36 -right-32 w-96 h-96 bg-amber-300/15 rounded-full blur-3xl" />
+                            <div className="absolute -bottom-36 -left-32 w-96 h-96 bg-rose-400/15 rounded-full blur-3xl" />
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 800 600"
+                                fill="none"
+                                preserveAspectRatio="xMidYMid slice"
+                                className="pointer-events-none absolute inset-0 w-full h-full opacity-20"
+                            >
+                                <path d="M180 600V240C180 120 278 44 400 44C522 44 620 120 620 240V600" stroke="#F5D7A1" strokeWidth="1" />
+                                <path d="M204 600V248C204 140 292 68 400 68C508 68 596 140 596 248V600" stroke="#F5D7A1" strokeWidth="0.6" strokeDasharray="3 6" />
+                            </svg>
                         </div>
                     )}
 
+                    {/* Delicate Inner Champagne Frame on Hero */}
+                    <div className="pointer-events-none absolute inset-4 sm:inset-7 rounded-[1.75rem] border border-amber-200/20" />
+
                     {/* Hero Content */}
-                    <div className={`inv-hero-content relative z-10 p-6 max-w-2xl mx-auto space-y-4 text-white ${event.cover_photo_url ? 'inv-keep' : ''}`}>
-                        <div className="inv-hero-pill inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/20 dark:bg-zinc-800/60 backdrop-blur-md border border-white/30 text-xs font-black tracking-widest uppercase">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                    <div className={`inv-hero-content relative z-10 px-6 py-12 max-w-2xl mx-auto space-y-5 text-white animate-fade-in ${event.cover_photo_url ? 'inv-keep' : ''}`}>
+                        <div className="inv-hero-pill inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/12 backdrop-blur-md border border-amber-200/30 text-[10px] sm:text-[11px] font-bold tracking-[0.26em] uppercase text-amber-100">
+                            <Sparkles className="w-3 h-3 text-amber-300" />
                             {(advancedDesign && invitationStyles.hero_tagline) || 'Invitación Especial'}
-                            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                            <Sparkles className="w-3 h-3 text-amber-300" />
                         </div>
 
-                        <h1 className={`text-4xl sm:text-6xl font-black tracking-tight drop-shadow-lg ${fontHeadingClass} ${advancedDesign ? 'inv-heading font-normal uppercase tracking-wide' : ''}`}>
+                        <h1 className={`text-4xl sm:text-6xl font-semibold tracking-tight leading-[1.08] drop-shadow-[0_6px_24px_rgba(0,0,0,0.45)] ${fontHeadingClass} ${advancedDesign ? 'inv-heading font-normal uppercase tracking-wide' : ''}`}>
                             {event?.couple_names || event?.title}
                         </h1>
 
                         {advancedDesign && invitationStyles.hero_subtitle && (
-                            <p className="inv-script text-3xl sm:text-5xl leading-tight -mt-2" style={event.cover_photo_url ? { color: '#ffffff' } : undefined}>
+                            <p className="inv-script text-3xl sm:text-5xl leading-tight -mt-2 text-amber-100" style={event.cover_photo_url ? { color: '#ffffff' } : undefined}>
                                 {invitationStyles.hero_subtitle}
                             </p>
                         )}
 
+                        {/* Ornamental Hairline Divider */}
+                        <div className="flex items-center justify-center gap-3 py-1 opacity-80">
+                            <span className="h-px w-12 sm:w-16 bg-gradient-to-r from-transparent to-amber-200/70" />
+                            <span className="text-xs text-amber-200">✦</span>
+                            <span className="h-px w-12 sm:w-16 bg-gradient-to-l from-transparent to-amber-200/70" />
+                        </div>
+
+                        {event?.event_date && (
+                            <div className="text-xs sm:text-sm font-medium uppercase tracking-[0.22em] text-amber-100/90">
+                                {new Date(event.event_date + 'T00:00:00').toLocaleDateString('es-AR', {
+                                    weekday: 'long',
+                                    day: 'numeric',
+                                    month: 'long',
+                                    year: 'numeric',
+                                })}
+                            </div>
+                        )}
+
                         {guest && (
-                            <p className="text-base sm:text-lg font-medium text-zinc-200 drop-shadow">
-                                ¡Hola <span className="font-extrabold text-amber-300">{guest.name}</span>! Nos llena de felicidad invitarte a compartir este momento tan soñado con nosotros.
+                            <p className="text-sm sm:text-base font-medium text-stone-100/95 max-w-lg mx-auto leading-relaxed drop-shadow">
+                                ¡Hola, <span className="font-bold text-amber-200">{guest.name}</span>! Nos llena de alegría invitarte a compartir este momento tan especial con nosotros.
                             </p>
                         )}
 
                         {event.welcome_message && (
-                            <p className="text-xs sm:text-sm text-zinc-300 italic max-w-md mx-auto leading-relaxed">
-                                "{event.welcome_message}"
+                            <p className="text-xs sm:text-sm text-stone-200/85 italic max-w-md mx-auto leading-relaxed">
+                                “{event.welcome_message}”
                             </p>
                         )}
 
@@ -1784,11 +1869,11 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                     href={event.spotify_url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-xs transition-all shadow-xl hover:scale-105"
+                                    className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-bold text-xs tracking-wide transition-all shadow-xl hover:scale-[1.03]"
                                 >
-                                    <Disc className="w-4 h-4 animate-spin-slow" />
+                                    <Disc className="w-4 h-4 text-emerald-300 animate-spin-slow" />
                                     <span>Escuchar nuestra Playlist en Spotify</span>
-                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                                 </a>
                             </div>
                         )}
@@ -1797,26 +1882,33 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
             )}
 
             {/* MAIN CONTENT WRAPPER */}
-            <div className={`max-w-3xl mx-auto px-4 sm:px-6 relative z-20 space-y-8 ${isFormalCard ? 'mt-4' : '-mt-16'}`}>
+            <div className={`max-w-3xl mx-auto px-4 sm:px-6 relative z-20 space-y-7 sm:space-y-8 ${isFormalCard ? 'mt-4' : '-mt-14'}`}>
 
                 {/* COUNTDOWN TIMER CARD */}
                 {features.countdown && event.event_date && (
-                    <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-4">
-                        <span className="text-[11px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5" />
-                            {timeLeft.isToday ? '¡Es Hoy!' : timeLeft.isPast ? 'Evento Finalizado' : 'Cuenta Regresiva'}
-                        </span>
+                    <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 text-center space-y-5">
+                        <div className="space-y-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-amber-700 dark:text-amber-300 inline-flex items-center justify-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5" />
+                                {timeLeft.isToday ? '¡Llegó el momento!' : timeLeft.isPast ? 'Evento Finalizado' : 'Cuenta Regresiva'}
+                            </span>
+                            {!timeLeft.isToday && !timeLeft.isPast && (
+                                <p className="font-script-romantic text-2xl sm:text-3xl text-rose-700/90 dark:text-amber-200/90 leading-none">
+                                    Falta muy poco para celebrar juntos
+                                </p>
+                            )}
+                        </div>
 
                         {timeLeft.isToday ? (
-                            <h2 className="text-3xl font-black text-rose-500 animate-pulse font-serif">
-                                ¡Hoy es el gran día! 🎉
+                            <h2 className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-rose-600 dark:text-amber-200">
+                                ¡Hoy es el gran día!
                             </h2>
                         ) : timeLeft.isPast ? (
-                            <h2 className="text-xl font-black text-zinc-400">
+                            <h2 className="font-serif-luxury text-xl sm:text-2xl font-medium text-stone-500 dark:text-stone-400">
                                 ¡Gracias por haber formado parte de este día inolvidable!
                             </h2>
                         ) : (
-                            <div className="grid grid-cols-4 gap-2 sm:gap-4 max-w-lg mx-auto">
+                            <div className="grid grid-cols-4 gap-2.5 sm:gap-4 max-w-lg mx-auto">
                                 {[
                                     { label: 'Días', value: timeLeft.days },
                                     { label: 'Horas', value: timeLeft.hours },
@@ -1825,12 +1917,12 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                 ].map((item, idx) => (
                                     <div 
                                         key={idx} 
-                                        className="bg-zinc-50 dark:bg-zinc-800/80 rounded-2xl p-3 sm:p-4 border border-zinc-200/80 dark:border-zinc-700/60 shadow-sm"
+                                        className="bg-stone-50/90 dark:bg-zinc-800/70 rounded-2xl py-3.5 px-2 sm:p-4 border border-stone-200/80 dark:border-zinc-700/60 shadow-xs"
                                     >
-                                        <div className="text-2xl sm:text-4xl font-black text-zinc-900 dark:text-white font-mono">
+                                        <div className="font-serif-luxury tabular-nums text-2xl sm:text-4xl font-semibold text-stone-900 dark:text-amber-50 leading-none">
                                             {String(item.value).padStart(2, '0')}
                                         </div>
-                                        <div className="text-[10px] sm:text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mt-1">
+                                        <div className="text-[9px] sm:text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase tracking-[0.2em] mt-2">
                                             {item.label}
                                         </div>
                                     </div>
@@ -1841,33 +1933,38 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                 )}
 
                 {/* LOCATION & CALENDAR CARD */}
-                <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-                    <div className="text-center space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">
-                            Coordenadas & Fecha
+                <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 space-y-6">
+                    <div className="text-center space-y-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-rose-700 dark:text-amber-300">
+                            Coordenadas &amp; Fecha
                         </span>
-                        <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
+                        <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white tracking-tight">
                             ¿Cuándo y Dónde?
                         </h3>
+                        <div className="flex items-center justify-center gap-2.5 pt-0.5 opacity-60">
+                            <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                            <span className="text-[10px] text-rose-500 dark:text-amber-300">✦</span>
+                            <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {/* Date */}
-                        <div className="p-4 rounded-2xl bg-rose-50/50 dark:bg-zinc-800/50 border border-rose-100 dark:border-zinc-700 flex items-start gap-3">
-                            <div className="p-2.5 bg-rose-500 text-white rounded-xl shadow-md">
+                        <div className="p-5 rounded-2xl bg-stone-50/80 dark:bg-zinc-800/50 border border-stone-200/80 dark:border-zinc-700/70 flex items-start gap-3.5">
+                            <div className="p-2.5 bg-gradient-to-br from-rose-600 to-rose-700 text-white rounded-xl shadow-md shrink-0">
                                 <Calendar className="w-5 h-5" />
                             </div>
-                            <div className="flex-1">
-                                <div className="text-[11px] font-black text-rose-600 dark:text-rose-400 uppercase">Fecha</div>
-                                <div className="text-sm font-bold text-zinc-900 dark:text-white capitalize">
+                            <div className="flex-1 min-w-0">
+                                <div className="text-[10px] font-bold tracking-[0.2em] text-rose-700 dark:text-rose-300 uppercase">Fecha</div>
+                                <div className="text-sm font-semibold text-stone-900 dark:text-white capitalize mt-0.5 leading-snug">
                                     {event.event_date ? new Date(event.event_date + 'T00:00:00').toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : 'A confirmar'}
                                 </div>
-                                <div className="pt-2 flex flex-wrap gap-2">
+                                <div className="pt-3 flex flex-wrap gap-2">
                                     <a
                                         href={getCalendarUrl()}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[10px] font-black inline-flex items-center gap-1 transition-all"
+                                        className="px-3 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/20 text-[10px] font-bold inline-flex items-center gap-1 transition-all"
                                     >
                                         <ExternalLink className="w-3 h-3" />
                                         Google Calendar
@@ -1875,7 +1972,7 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                     <button
                                         type="button"
                                         onClick={downloadIcsCalendar}
-                                        className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-[10px] font-black inline-flex items-center gap-1 transition-all cursor-pointer"
+                                        className="px-3 py-1.5 rounded-full bg-white dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-zinc-700 text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer"
                                     >
                                         <Download className="w-3 h-3" />
                                         Apple / Outlook (.ics)
@@ -1885,23 +1982,23 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                         </div>
 
                         {/* Location */}
-                        <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-zinc-800/50 border border-amber-100 dark:border-zinc-700 flex items-start gap-3">
-                            <div className="p-2.5 bg-amber-500 text-zinc-950 rounded-xl shadow-md">
+                        <div className="p-5 rounded-2xl bg-stone-50/80 dark:bg-zinc-800/50 border border-stone-200/80 dark:border-zinc-700/70 flex items-start gap-3.5">
+                            <div className="p-2.5 bg-gradient-to-br from-amber-500 to-amber-600 text-zinc-950 rounded-xl shadow-md shrink-0">
                                 <MapPin className="w-5 h-5" />
                             </div>
-                            <div className="flex-1">
-                                <div className="text-[11px] font-black text-amber-600 dark:text-amber-400 uppercase">Lugar</div>
-                                <div className="text-sm font-bold text-zinc-900 dark:text-white">
+                            <div className="flex-1 min-w-0">
+                                <div className="text-[10px] font-bold tracking-[0.2em] text-amber-700 dark:text-amber-300 uppercase">Lugar</div>
+                                <div className="text-sm font-semibold text-stone-900 dark:text-white mt-0.5 leading-snug">
                                     {event.location || 'Salón Principal'}
                                 </div>
-                                <div className="pt-2 flex flex-wrap gap-2">
+                                <div className="pt-3 flex flex-wrap gap-2">
                                     {event.location && (
                                         <>
                                             <a
                                                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="px-2.5 py-1 bg-white dark:bg-zinc-900 rounded-lg text-[10px] font-black border border-zinc-300 dark:border-zinc-600 hover:border-amber-500 text-zinc-800 dark:text-zinc-200 flex items-center gap-1 shadow-sm"
+                                                className="px-3 py-1.5 bg-white dark:bg-zinc-900 rounded-full text-[10px] font-bold border border-stone-200 dark:border-zinc-600 hover:border-amber-500 text-stone-800 dark:text-stone-200 flex items-center gap-1 shadow-xs transition-colors"
                                             >
                                                 <Navigation className="w-3 h-3 text-amber-500" />
                                                 Google Maps
@@ -1910,18 +2007,18 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                                 href={`https://waze.com/ul?q=${encodeURIComponent(event.location)}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="px-2.5 py-1 bg-white dark:bg-zinc-900 rounded-lg text-[10px] font-black border border-zinc-300 dark:border-zinc-600 hover:border-blue-500 text-zinc-800 dark:text-zinc-200 flex items-center gap-1 shadow-sm"
+                                                className="px-3 py-1.5 bg-white dark:bg-zinc-900 rounded-full text-[10px] font-bold border border-stone-200 dark:border-zinc-600 hover:border-sky-500 text-stone-800 dark:text-stone-200 flex items-center gap-1 shadow-xs transition-colors"
                                             >
-                                                <Navigation className="w-3 h-3 text-blue-500" />
+                                                <Navigation className="w-3 h-3 text-sky-500" />
                                                 Waze
                                             </a>
                                             <a
                                                 href={getUberUrl()}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="px-2.5 py-1 bg-zinc-950 text-white hover:bg-zinc-800 rounded-lg text-[10px] font-black border border-zinc-800 flex items-center gap-1 shadow-sm"
+                                                className="px-3 py-1.5 bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 hover:opacity-90 rounded-full text-[10px] font-bold flex items-center gap-1 shadow-xs transition-opacity"
                                             >
-                                                <Car className="w-3 h-3 text-white" />
+                                                <Car className="w-3 h-3" />
                                                 Pedir Uber
                                             </a>
                                         </>
@@ -1934,20 +2031,20 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
                 {/* DRESS CODE CARD WITH VISUAL PALETTE */}
                 {features.dress_code && event.dress_code && (
-                    <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-4">
-                        <div className="flex items-center gap-4">
-                            <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0 border border-indigo-500/20 text-2xl">
-                                👗
+                    <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 space-y-5">
+                        <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-4">
+                            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0 border border-amber-500/20">
+                                <Shirt className="w-6 h-6" />
                             </div>
                             <div className="space-y-1">
-                                <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500">
+                                <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-700 dark:text-amber-300">
                                     Código de Vestimenta
                                 </span>
-                                <h4 className="text-lg font-black text-zinc-900 dark:text-white capitalize">
+                                <h4 className="font-serif-luxury text-2xl font-semibold text-stone-900 dark:text-white capitalize">
                                     {event.dress_code.replace(/_/g, ' ')}
                                 </h4>
                                 {event.dress_code_notes && (
-                                    <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+                                    <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-400 leading-relaxed">
                                         {event.dress_code_notes}
                                     </p>
                                 )}
@@ -1955,31 +2052,31 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                         </div>
 
                         {/* Visual Palette Guide */}
-                        <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2.5">
+                        <div className="pt-4 border-t border-stone-200/70 dark:border-zinc-800/80 space-y-3">
                             <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-stone-500 dark:text-stone-400">
                                     Paleta sugerida para invitados
                                 </span>
-                                <span className="text-[10px] font-bold text-zinc-400">
+                                <span className="text-[10px] font-semibold text-stone-400">
                                     Guía de estilo
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-2.5">
                                 {getDressCodeColors(event.dress_code).map((color, idx) => (
-                                    <div key={idx} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700">
+                                    <div key={idx} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-stone-50 dark:bg-zinc-800/80 border border-stone-200/80 dark:border-zinc-700">
                                         <span 
-                                            className="w-3.5 h-3.5 rounded-full shadow-sm shrink-0 border border-black/10 dark:border-white/20" 
+                                            className="w-3.5 h-3.5 rounded-full shadow-xs shrink-0 border border-black/10 dark:border-white/25" 
                                             style={{ backgroundColor: color.hex }}
                                         />
-                                        <span className="text-[10px] font-bold text-zinc-700 dark:text-zinc-300">
+                                        <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                                             {color.name}
                                         </span>
                                     </div>
                                 ))}
                             </div>
-                            <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200/50 flex items-center gap-2">
-                                <span className="text-sm">✨</span>
-                                <span>Recordatorio especial: Rogamos reservar los tonos blancos y marfil exclusivamente para los protagonistas de la celebración.</span>
+                            <div className="text-[11px] font-medium text-amber-900/90 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/35 px-3.5 py-2.5 rounded-xl border border-amber-200/60 dark:border-amber-900/50 flex items-center gap-2">
+                                <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+                                <span>Recordatorio especial: rogamos reservar los tonos blancos y marfil exclusivamente para los protagonistas de la celebración.</span>
                             </div>
                         </div>
                     </div>
@@ -1989,77 +2086,95 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
                 {/* RSVP CONFIRMATION FORM */}
                 {guest && (
-                    <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border-2 border-rose-200/80 dark:border-zinc-700 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-6">
-                        <div className="text-center space-y-1">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">
+                    <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-10 space-y-6 relative overflow-hidden">
+                        <div className="text-center space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-rose-700 dark:text-amber-300">
                                 Tu Asistencia
                             </span>
-                            <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
-                                Confirmar Asistencia (RSVP)
+                            <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white tracking-tight">
+                                Confirmar Asistencia
                             </h3>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                                {data.deadline_date && `Fecha límite para confirmar: ${data.deadline_date}`}
-                            </p>
+                            <div className="flex items-center justify-center gap-2.5 pt-0.5 opacity-60">
+                                <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                                <span className="text-[10px] text-rose-500 dark:text-amber-300">✦</span>
+                                <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                            </div>
+                            {data.deadline_date && (
+                                <p className="text-xs text-stone-500 dark:text-stone-400">
+                                    Fecha límite para confirmar: <span className="font-semibold text-stone-700 dark:text-stone-200">{data.deadline_date}</span>
+                                </p>
+                            )}
                         </div>
 
                         {data.is_expired ? (
-                            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl p-6 text-center space-y-2">
+                            <div className="bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl p-6 text-center space-y-2">
                                 <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
-                                <h4 className="text-base font-black text-rose-800 dark:text-rose-200">Plazo de Confirmación Finalizado</h4>
-                                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                                <h4 className="font-serif-luxury text-lg font-semibold text-rose-900 dark:text-rose-200">Plazo de Confirmación Finalizado</h4>
+                                <p className="text-xs text-stone-600 dark:text-stone-400">
                                     El plazo máximo para confirmar fue el {data.deadline_date}. Por favor contactá directamente a los organizadores.
                                 </p>
                             </div>
                         ) : submitted ? (
-                            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-3xl p-6 sm:p-8 text-center space-y-5 animate-fade-in">
-                                <div className="w-16 h-16 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto shadow-lg">
-                                    <CheckCircle2 className="w-10 h-10" />
+                            <div className="bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/80 rounded-3xl p-6 sm:p-8 text-center space-y-5 animate-fade-in">
+                                <div className="w-16 h-16 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-full flex items-center justify-center mx-auto shadow-lg">
+                                    <CheckCircle2 className="w-9 h-9" />
                                 </div>
-                                <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
-                                    ¡Respuesta Registrada con Éxito!
-                                </h3>
-                                <p className="text-xs text-zinc-600 dark:text-zinc-300 max-w-sm mx-auto">
-                                    {status === 'confirmed'
-                                        ? `¡Muchas gracias ${guest.name}! Te esperamos con mucha alegría.`
-                                        : `Agradecemos mucho que nos hayas avisado, ${guest.name}.`}
-                                </p>
+                                <div className="space-y-1.5">
+                                    <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white">
+                                        ¡Respuesta Registrada!
+                                    </h3>
+                                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 max-w-sm mx-auto leading-relaxed">
+                                        {status === 'confirmed'
+                                            ? `¡Muchas gracias, ${guest.name}! Te esperamos con mucha alegría.`
+                                            : `Agradecemos mucho que nos hayas avisado, ${guest.name}.`}
+                                    </p>
+                                </div>
 
-                                {/* Entrance Pass QR Code */}
+                                {/* VIP Ticket Entrance Pass QR Code */}
                                 {status === 'confirmed' && (
-                                    <div className="bg-white dark:bg-zinc-900 border border-emerald-500/30 rounded-2xl p-6 max-w-xs mx-auto shadow-lg space-y-3">
-                                        <div className="text-[10px] font-black uppercase text-emerald-500 tracking-wider">
-                                            🎫 PASE DE ACCESO AL EVENTO
+                                    <div className="bg-white dark:bg-zinc-900 border border-amber-300/60 dark:border-amber-500/30 rounded-3xl max-w-xs mx-auto shadow-xl overflow-hidden">
+                                        <div className="bg-gradient-to-r from-[#2B1820] via-[#4A2030] to-[#2B1820] px-5 py-3 text-amber-100">
+                                            <div className="text-[10px] font-bold uppercase tracking-[0.26em] text-amber-200/90">
+                                                Pase de Ingreso VIP
+                                            </div>
+                                            <div className="font-serif-luxury text-lg font-semibold text-white mt-0.5 truncate">
+                                                {guest.name}
+                                            </div>
+                                            <div className="text-[11px] text-amber-100/80 font-medium">
+                                                {confirmedPasses} {confirmedPasses === 1 ? 'Persona' : 'Personas'} {guest.table_number ? `· Mesa ${guest.table_number}` : ''}
+                                            </div>
                                         </div>
-                                        <div className="text-base font-black text-zinc-900 dark:text-white">{guest.name}</div>
-                                        <div className="text-xs text-zinc-500 font-bold">
-                                            {confirmedPasses} {confirmedPasses === 1 ? 'Persona' : 'Personas'} {guest.table_number ? `· Mesa ${guest.table_number}` : ''}
-                                        </div>
-                                        <div className="bg-white p-2 rounded-xl inline-block border shadow-inner">
-                                            <img
-                                                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`${window.location.origin}/confirmar/${guest.token}`)}`}
-                                                alt="QR Entrada"
-                                                className="w-36 h-36 mx-auto rounded-lg"
-                                            />
-                                        </div>
-                                        <p className="text-[10px] text-zinc-400">Presentá este código al ingresar al salón.</p>
 
-                                        {/* Button to view Seating Table Map */}
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowSeatingModal(true)}
-                                            className="w-full py-2.5 px-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                                        >
-                                            <MapPin className="w-3.5 h-3.5" />
-                                            <span>{guest.table_number ? `Ver mi Mesa ${guest.table_number} en el Plano` : 'Ver Plano del Salón'}</span>
-                                        </button>
+                                        <div className="border-t-2 border-dashed border-stone-200 dark:border-zinc-700 px-6 py-5 space-y-3.5">
+                                            <div className="bg-white p-2.5 rounded-2xl inline-block border border-stone-200 shadow-inner">
+                                                <img
+                                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`${window.location.origin}/confirmar/${guest.token}`)}`}
+                                                    alt="QR Entrada"
+                                                    className="w-36 h-36 mx-auto rounded-lg"
+                                                />
+                                            </div>
+                                            <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                                                Presentá este código al llegar a la recepción.
+                                            </p>
+
+                                            {/* Button to view Seating Table Map */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowSeatingModal(true)}
+                                                className="w-full py-2.5 px-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                                            >
+                                                <MapPin className="w-3.5 h-3.5" />
+                                                <span>{guest.table_number ? `Ver mi Mesa ${guest.table_number} en el Plano` : 'Ver Plano del Salón'}</span>
+                                            </button>
+                                        </div>
                                     </div>
                                 )}
 
-                                <div className="pt-2 flex flex-wrap justify-center gap-3">
+                                <div className="pt-1 flex flex-wrap justify-center gap-3">
                                     <button
                                         type="button"
                                         onClick={() => setSubmitted(false)}
-                                        className="text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-white underline"
+                                        className="text-xs font-semibold text-stone-500 hover:text-stone-800 dark:hover:text-white underline underline-offset-4 cursor-pointer"
                                     >
                                         Modificar mi respuesta
                                     </button>
@@ -2275,17 +2390,22 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
                 {/* GIFTS & BANK ACCOUNT DETAILS (LLUVIA DE SOBRES) */}
                 {features.gifts && (giftSettings.cbu || giftSettings.alias || giftSettings.external_registry_url || (giftSettings.custom_gifts && giftSettings.custom_gifts.length > 0)) && (
-                    <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-                        <div className="text-center space-y-1">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-amber-500">
+                    <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 space-y-6">
+                        <div className="text-center space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-amber-700 dark:text-amber-300">
                                 Muestra de Cariño
                             </span>
-                            <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
+                            <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white tracking-tight">
                                 Lista de Regalos
                             </h3>
+                            <div className="flex items-center justify-center gap-2.5 pt-0.5 opacity-60">
+                                <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                                <span className="text-[10px] text-amber-500 dark:text-amber-300">✦</span>
+                                <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                            </div>
                             {giftSettings.notes && (
-                                <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-md mx-auto italic">
-                                    "{giftSettings.notes}"
+                                <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-400 max-w-md mx-auto italic leading-relaxed">
+                                    “{giftSettings.notes}”
                                 </p>
                             )}
                         </div>
@@ -2416,21 +2536,21 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                     const triviaData = getTriviaData(event);
                     const qCount = triviaData.questions.length;
                     return (
-                        <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+                        <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 space-y-6">
                             <div className="flex items-center justify-between gap-3">
-                                <div>
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-amber-500">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-700 dark:text-amber-300">
                                         Desafío Divertido
                                     </span>
-                                    <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
+                                    <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white tracking-tight">
                                         {triviaData.title}
                                     </h3>
-                                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                    <p className="text-xs text-stone-500 dark:text-stone-400">
                                         {triviaData.subtitle}
                                     </p>
                                 </div>
-                                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0 border border-amber-500/20 text-2xl shadow-inner">
-                                    🏆
+                                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0 border border-amber-500/20 shadow-inner">
+                                    <Trophy className="w-5 h-5" />
                                 </div>
                             </div>
 
@@ -2578,16 +2698,16 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
                 {/* GUEST DEDICATIONS / STORIES CAROUSEL */}
                 {features.guest_dedications && (
-                    <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">
+                    <div className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 space-y-6">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-rose-700 dark:text-amber-300">
                                     Muro en Vivo
                                 </span>
-                                <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
-                                    Recuerdos & Dedicatorias ({dedications.length})
+                                <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white tracking-tight">
+                                    Recuerdos &amp; Dedicatorias ({dedications.length})
                                 </h3>
-                                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                <p className="text-xs text-stone-500 dark:text-stone-400">
                                     Fotos y videos cortos que se proyectan durante la fiesta.
                                 </p>
                             </div>
@@ -2595,10 +2715,10 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                             <button
                                 type="button"
                                 onClick={() => setShowDedicationModal(true)}
-                                className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-xs shadow-lg hover:scale-105 transition-all flex items-center gap-2"
+                                className="px-4 py-2.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-500 text-white font-bold text-xs tracking-wide shadow-lg hover:brightness-110 hover:scale-[1.02] transition-all flex items-center gap-2 cursor-pointer"
                             >
                                 <Camera className="w-4 h-4" />
-                                <span>Subir Foto o Video 📹</span>
+                                <span>Subir Foto o Video</span>
                             </button>
                         </div>
 
@@ -2643,27 +2763,27 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
 
                 {/* SPOTIFY DJ SONG REQUEST SELECTOR CARD */}
                 {features.music_suggestions !== false && (
-                    <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+                    <div id="dj-song-request-section" className="inv-surface backdrop-blur-xl border rounded-[2rem] p-6 sm:p-9 space-y-6 scroll-mt-20">
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500 flex items-center gap-1.5">
+                            <div className="space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                                     <Disc className="w-3.5 h-3.5 animate-spin-slow" />
                                     Música en Vivo
                                 </span>
-                                <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
-                                    Pedí tu Canción para el DJ 🎧
+                                <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white tracking-tight">
+                                    Pedí tu Canción para el DJ
                                 </h3>
-                                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                <p className="text-xs text-stone-500 dark:text-stone-400">
                                     Buscá en Spotify el tema que no puede faltar para bailar y festejar juntos.
                                 </p>
                             </div>
-                            <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold">
+                            <span className="px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
                                 {songRequests.length} {songRequests.length === 1 ? 'canción pedida' : 'canciones pedidas'}
                             </span>
                         </div>
 
                         {/* Song Request Form */}
-                        <form onSubmit={handleSubmitDjSong} className="space-y-4 bg-zinc-50 dark:bg-zinc-850/60 p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                        <form onSubmit={handleSubmitDjSong} className="space-y-4 bg-stone-50/90 dark:bg-zinc-800/60 p-4 sm:p-5 rounded-2xl border border-stone-200/80 dark:border-zinc-700/80">
                             {/* Guest Name (if not authenticated) */}
                             {!guest && (
                                 <div>
@@ -2869,6 +2989,21 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                         )}
                     </div>
                 )}
+
+                {/* Elegant Closing Footer */}
+                <div className="pt-4 pb-2 text-center space-y-2 opacity-80">
+                    <div className="flex items-center justify-center gap-3">
+                        <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                        <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-amber-300 fill-rose-500/25 dark:fill-amber-300/25" />
+                        <span className="h-px w-10 bg-stone-300 dark:bg-stone-700" />
+                    </div>
+                    <p className="font-script-romantic text-2xl sm:text-3xl text-stone-700 dark:text-amber-100/90 leading-none">
+                        ¡Te esperamos para celebrar juntos!
+                    </p>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-stone-400 dark:text-stone-500">
+                        {event?.couple_names || event?.title}
+                    </p>
+                </div>
             </div>
 
             {/* DEDICATION UPLOAD MODAL */}
