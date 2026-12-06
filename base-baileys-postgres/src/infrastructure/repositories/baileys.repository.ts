@@ -92,14 +92,21 @@ export class BaileysTransporter implements LeadExternal {
 
       const { saveCreds, state } = await this.getAuth();
 
-      // Asked to GitHub on every (re)connection: if it fails (network blip) use the last known one,
-      // or Baileys' built-in version, instead of aborting the reconnection
+      // WhatsApp rejects an outdated client version with 405 "Connection Failure" before showing the QR.
+      // Asked to web.whatsapp.com on every (re)connection (fetchLatestBaileysVersion read a GitHub file that
+      // no longer exists and silently fell back to the version bundled with the library). If it fails,
+      // keep the last one that worked, or Baileys' built-in one, instead of aborting the reconnection.
       try {
-        const { version } = await this.baileys.fetchLatestBaileysVersion();
-        if (version) this.waVersion = version as [number, number, number];
+        const { version, isLatest, error } = await this.baileys.fetchLatestWaWebVersion({ timeout: 10000 });
+        if (isLatest && version) {
+          this.waVersion = version as [number, number, number];
+        } else {
+          console.warn("[Baileys] No se pudo consultar la versión de WhatsApp Web, se usa la conocida:", (error as any)?.message || error);
+        }
       } catch (e) {
         console.warn("[Baileys] No se pudo consultar la versión de WhatsApp Web, se usa la conocida:", (e as Error).message);
       }
+      console.log(`[Baileys] Versión de WhatsApp Web: ${(this.waVersion ?? this.baileys.DEFAULT_CONNECTION_CONFIG.version).join(".")}`);
 
       this.connection = this.baileys.makeWASocket({
         ...(this.waVersion ? { version: this.waVersion } : {}),
