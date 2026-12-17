@@ -183,8 +183,15 @@ function DoorStation({ event, guests, isEventActive, toast, onChanged }) {
     const [selectedKey, setSelectedKey] = useState(null);
     const [search, setSearch] = useState('');
 
-    const focusInput = () => setTimeout(() => inputRef.current?.focus(), 50);
-    useEffect(focusInput, []);
+    const focusTimerRef = useRef(null);
+    const focusInput = () => {
+        clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = setTimeout(() => inputRef.current?.focus(), 50);
+    };
+    useEffect(() => {
+        focusInput();
+        return () => clearTimeout(focusTimerRef.current);
+    }, []);
 
     const nextWithoutBracelet = (people) => people.find(p => !p.bracelet)?.key ?? null;
 
