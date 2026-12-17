@@ -32,6 +32,8 @@ class WhatsAppMessage
         $places = max(1, (int) $guest->passes);
         $placesText = $places > 1 ? "{$places} personas" : '1 persona';
 
+        $isDigital = $event->hasDigitalInvitation();
+
         if ($mode === 'reminder') {
             $deadline = $event->rsvpDeadline();
             $template = GuestMessages::reminder($event, $greeting, $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : '');
@@ -42,7 +44,9 @@ class WhatsAppMessage
                 $template = $event->message_template;
             }
             if (!$template) {
-                $template = "{$greeting} Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\nRespondé directamente a este mensaje:\n1️⃣ 1 - Confirmar Asistencia\n2️⃣ 2 - No podré asistir";
+                $template = $isDigital
+                    ? "{$greeting} Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\n💌 Ver tu invitación y confirmar: {link}"
+                    : "{$greeting} Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\nRespondé directamente a este mensaje:\n1️⃣ 1 - Confirmar Asistencia\n2️⃣ 2 - No podré asistir";
             }
             if (!str_contains($template, '{nombre}')) {
                 $template = "{$greeting}\n" . $template;
@@ -50,6 +54,9 @@ class WhatsAppMessage
             $template = self::filterConditionalTags($template, $places);
             if ($places === 1 && empty($event->message_template_single)) {
                 $template = self::adaptSinglePluralPhrases($template, 1);
+            }
+            if ($isDigital) {
+                $template = self::stripBotReplyPrompt($template);
             }
         }
 
@@ -64,9 +71,18 @@ class WhatsAppMessage
         // Reminders always say it: it may come after correcting how many people the invitation is for
         if (($places > 1 || $mode === 'reminder') && !str_contains($template, '{lugares}')) {
             $line = "🎟️ Lugares reservados: *{lugares}*";
-            $template = preg_match('/^.*respond/imu', $template)
-                ? preg_replace('/^(.*respond)/imu', $line . "\n\n$1", $template, 1)
+            $template = preg_match('/^.*(?:respond|💌)/imu', $template)
+                ? preg_replace('/^(.*(?:respond|💌))/imu', $line . "\n\n$1", $template, 1)
                 : $template . "\n\n" . $line;
+        }
+
+        // Digital invitation enabled: include each guest's personal web invitation + RSVP link automatically
+        // unless the template already places {link} explicitly
+        if ($isDigital && !str_contains($template, '{link}')) {
+            $linkLine = "💌 Ver tu invitación y confirmar: {link}";
+            $template = preg_match('/^.*respond/imu', $template)
+                ? preg_replace('/^(.*respond)/imu', $linkLine . "\n\n$1", $template, 1)
+                : $template . "\n\n" . $linkLine;
         }
 
         $built = str_replace(
@@ -76,12 +92,27 @@ class WhatsAppMessage
         );
 
         // Make it unmistakable from the very first message that this is an automated confirmation bot
-        if (!preg_match('/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/iu', $built)) {
+        // (only when the bot actually handles confirmations; digital invitations confirm on the web page)
+        if (!$isDigital && !preg_match('/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/iu', $built)) {
             $hosts = GuestMessages::hosts($event);
             $built = rtrim($built) . "\n\n🤖 _Soy el asistente automático de confirmaciones de {$hosts} (chat automático)._";
         }
 
         return $built;
+    }
+
+    /**
+     * Removes the default WhatsApp bot "Respondé ... 1 - Confirmar / 2 - No podré asistir" block
+     * when the event uses a digital web invitation (where the bot does not interact with guests).
+     */
+    public static function stripBotReplyPrompt(string $text): string
+    {
+        $cleaned = preg_replace(
+            '/\n*\s*respond[eé][^\n]*\n+\s*(?:1️⃣|\*?1\*?)[^\n]*\n+\s*(?:2️⃣|\*?2\*?)[^\n]*/iu',
+            '',
+            $text
+        );
+        return trim(preg_replace("/\n{3,}/", "\n\n", $cleaned ?? $text));
     }
 
     public static function filterConditionalTags(string $text, int $places): string

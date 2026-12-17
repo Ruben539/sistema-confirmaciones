@@ -118,10 +118,39 @@ class RsvpController extends Controller
         }
 
         if ($validated['status'] === 'confirmed') {
-            $confAdults = isset($validated['confirmed_adults']) ? (int)$validated['confirmed_adults'] : $guest->adults;
-            $confYouth = isset($validated['confirmed_youth']) ? (int)$validated['confirmed_youth'] : $guest->youth;
-            $confChildren = isset($validated['confirmed_children']) ? (int)$validated['confirmed_children'] : $guest->children;
-            $confPasses = isset($validated['confirmed_passes']) ? (int)$validated['confirmed_passes'] : ($confAdults + $confYouth + $confChildren);
+            $maxPasses = max(1, (int) $guest->passes);
+            $maxAdults = max(0, (int) $guest->adults);
+            $maxYouth = max(0, (int) $guest->youth);
+            $maxChildren = max(0, (int) $guest->children);
+            $hasComposition = ($maxAdults + $maxYouth + $maxChildren) > 0;
+
+            $confAdults = isset($validated['confirmed_adults']) ? (int) $validated['confirmed_adults'] : ($hasComposition ? $maxAdults : $maxPasses);
+            $confYouth = isset($validated['confirmed_youth']) ? (int) $validated['confirmed_youth'] : $maxYouth;
+            $confChildren = isset($validated['confirmed_children']) ? (int) $validated['confirmed_children'] : $maxChildren;
+
+            if ($hasComposition) {
+                $confAdults = min($confAdults, $maxAdults);
+                $confYouth = min($confYouth, $maxYouth);
+                $confChildren = min($confChildren, $maxChildren);
+            }
+
+            $sumPeople = $confAdults + $confYouth + $confChildren;
+            $confPasses = isset($validated['confirmed_passes'])
+                ? min((int) $validated['confirmed_passes'], $maxPasses)
+                : min($sumPeople, $maxPasses);
+
+            if ($sumPeople > $maxPasses) {
+                $confAdults = min($confAdults, $maxPasses);
+                $confYouth = min($confYouth, max(0, $maxPasses - $confAdults));
+                $confChildren = min($confChildren, max(0, $maxPasses - $confAdults - $confYouth));
+                $confPasses = $confAdults + $confYouth + $confChildren;
+            }
+
+            if ($confPasses < 1) {
+                return response()->json([
+                    'message' => 'Indicá al menos 1 asistente para confirmar.'
+                ], 422);
+            }
 
             $updateData['status'] = 'confirmed';
             $updateData['confirmed_adults'] = $confAdults;
@@ -135,6 +164,9 @@ class RsvpController extends Controller
             $updateData['confirmed_children'] = 0;
             $updateData['confirmed_passes'] = 0;
         }
+
+        $updateData['conversation_state'] = 'completed';
+        $updateData['pending_correction_from'] = null;
 
         $guest->update($updateData);
 
@@ -471,8 +503,29 @@ class RsvpController extends Controller
             $this->needsPerson = false;
             $this->aiNote = null;
             // Automation off: nothing answers automatically; the message is saved for the panel's "WhatsApp" module
+            $isDigitalInvitation = (bool) $guest->event?->hasDigitalInvitation();
+            $isCloudViewInvitationButton = $isDigitalInvitation
+                && $request->input('channel') === 'cloud'
+                && preg_match('/^ver (la |mi )?invitaci[oó]n$/u', mb_strtolower(trim($message)));
+
             if (!\App\Services\WhatsAppGateway::automationEnabled()) {
                 $response = response()->json(['processed' => false, 'reason' => 'WhatsApp automation disabled']);
+                $this->needsPerson = true;
+            } elseif ($isCloudViewInvitationButton) {
+                $media = null;
+                if (!empty($guest->event->cover_photo_path)) {
+                    $disk = \Illuminate\Support\Facades\Storage::disk('public');
+                    $media = $disk->exists($guest->event->cover_photo_path) ? $disk->path($guest->event->cover_photo_path) : $guest->event->cover_photo_url;
+                }
+                $response = response()->json(array_filter([
+                    'processed' => true,
+                    'reason' => 'Digital invitation link delivered via Cloud button',
+                    'reply' => \App\Services\WhatsAppMessage::build($guest, 'invitation'),
+                    'media_url' => $media,
+                ]));
+            } elseif ($isDigitalInvitation) {
+                // Digital invitation events confirm on the web page: the bot never interacts with the guest on WhatsApp
+                $response = response()->json(['processed' => false, 'reason' => 'Digital invitation event: bot disabled']);
                 $this->needsPerson = true;
             } elseif ($message === '' && $mediaType !== '') {
                 $response = $this->replyToMediaOnly($guest, $guest->event, $mediaType);
@@ -481,7 +534,7 @@ class RsvpController extends Controller
             }
             $data = $response->getData(true);
             $botReply = $data['reply'] ?? null;
-            if ($botReply) {
+            if ($botReply && !$isDigitalInvitation) {
                 $includeContact = $this->needsPerson || ($guest->fresh()->conversation_state === 'completed');
                 $botReply = GuestMessages::withBotSignature($botReply, $guest->event, $includeContact);
                 $data['reply'] = $botReply;

@@ -57,13 +57,22 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
     const formatMessage = (guest) => {
         const places = Math.max(1, guest.passes || 1);
         const isSingle = places === 1;
+        const isDigital = Boolean(event?.has_digital_invitation);
         let template = isSingle && event?.message_template_single
             ? event.message_template_single
-            : (event?.message_template || "¡Hola {nombre}! Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\nRespondé directamente a este mensaje:\n1️⃣ 1 - Confirmar Asistencia\n2️⃣ 2 - No podré asistir");
+            : (event?.message_template || (isDigital
+                ? "¡Hola {nombre}! Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\n💌 Ver tu invitación y confirmar: {link}"
+                : "¡Hola {nombre}! Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\nRespondé directamente a este mensaje:\n1️⃣ 1 - Confirmar Asistencia\n2️⃣ 2 - No podré asistir"));
 
         template = filterConditionalTags(template, places);
         if (isSingle && !event?.message_template_single) {
             template = adaptSinglePluralPhrases(template, 1);
+        }
+        if (isDigital) {
+            template = template
+                .replace(/\n*\s*respond[eé][^\n]*\n+\s*(?:1️⃣|\*?1\*?)[^\n]*\n+\s*(?:2️⃣|\*?2\*?)[^\n]*/gi, '')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
         }
 
         const rsvpUrl = `${window.location.origin}/confirmar/${guest.token}`;
@@ -74,6 +83,10 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
         if (places > 1 && !text.includes('{lugares}')) {
             const line = '🎟️ Lugares reservados: *{lugares}*';
             text = /^.*respond/im.test(text) ? text.replace(/^(.*respond)/im, `${line}\n\n$1`) : `${text}\n\n${line}`;
+        }
+        if (event?.has_digital_invitation && !text.includes('{link}')) {
+            const linkLine = '💌 Ver tu invitación y confirmar: {link}';
+            text = /^.*respond/im.test(text) ? text.replace(/^(.*respond)/im, `${linkLine}\n\n$1`) : `${text}\n\n${linkLine}`;
         }
 
         return text
@@ -293,7 +306,14 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
                         </div>
                         <div>
                             <h2 className="text-xl font-black text-zinc-900 dark:text-white">Envío Masivo de Invitaciones</h2>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400">Enviá automáticamente las invitaciones por WhatsApp con seguimiento en vivo y protección anti-spam.</p>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                Enviá automáticamente las invitaciones por WhatsApp con seguimiento en vivo y protección anti-spam.
+                                {event?.has_digital_invitation && (
+                                    <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 font-semibold text-[11px]">
+                                        💌 Invitación Web: incluye link personal · sin bot interactivo
+                                    </span>
+                                )}
+                            </p>
                         </div>
                     </div>
 

@@ -292,10 +292,13 @@ class GuestMessages
             : "¡Hola, {$name}! 🎉 ¡Qué alegría que vengas a la celebración de {$hosts}!";
         $people = $guest->groupSize();
 
-        return $intro
+        $text = $intro
             . "\n\n🎟️ *Tu pase de ingreso*" . ($people > 1 ? " (válido para {$people} personas)" : '')
-            . "\nMostralo en la recepción y vas a poder entrar sin filas. ¡Te esperamos!"
-            . "\n\n🤖 _Mensaje automático del asistente de confirmaciones._";
+            . "\nMostralo en la recepción y vas a poder entrar sin filas. ¡Te esperamos!";
+
+        return $event->hasDigitalInvitation()
+            ? $text
+            : $text . "\n\n🤖 _Mensaje automático del asistente de confirmaciones._";
     }
 
     // The number of people was wrong in an earlier message (corrected list): apology with the right amount
@@ -307,11 +310,17 @@ class GuestMessages
 
         $confirmed = (int) $guest->confirmed_passes;
         if ($confirmed > 0 && $confirmed !== $places) {
-            $text .= "\n\nTenemos confirmadas *{$confirmed}*. Si cambia, respondé este mensaje y lo actualizamos.";
+            if ($event->hasDigitalInvitation()) {
+                $text .= "\n\nTenemos confirmadas *{$confirmed}*. Si cambia, podés actualizar tu respuesta desde tu invitación web: " . url('/confirmar/' . $guest->token);
+            } else {
+                $text .= "\n\nTenemos confirmadas *{$confirmed}*. Si cambia, respondé este mensaje y lo actualizamos.";
+            }
         }
 
-        return $text . "\n\nTu pase de ingreso sigue siendo el mismo. ¡Gracias por tu comprensión! 💛"
-            . "\n\n🤖 _Mensaje automático del asistente de confirmaciones._";
+        $closing = "\n\nTu pase de ingreso sigue siendo el mismo. ¡Gracias por tu comprensión! 💛";
+        return $event->hasDigitalInvitation()
+            ? $text . $closing
+            : $text . $closing . "\n\n🤖 _Mensaje automático del asistente de confirmaciones._";
     }
 
     // ───────── Other situations ─────────
@@ -379,9 +388,14 @@ class GuestMessages
     {
         $wait = self::isPlural(self::hosts($event)) ? 'esperan' : 'espera';
 
-        return "{$greeting} 💌 {pareja} todavía {$wait} tu respuesta para su celebración, ¡y nos encantaría contar con vos!"
+        $base = "{$greeting} 💌 {pareja} todavía {$wait} tu respuesta para su celebración, ¡y nos encantaría contar con vos!"
             . ($deadlineText ? "\n\n⏰ Podés confirmar hasta el {$deadlineText}." : '')
-            . "\n📍 {lugar}"
-            . "\n\nRespondé este mensaje con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder";
+            . "\n📍 {lugar}";
+
+        if ($event->hasDigitalInvitation()) {
+            return $base . "\n\n💌 Ingresá a tu invitación web para confirmar tu asistencia:\n{link}";
+        }
+
+        return $base . "\n\nRespondé este mensaje con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder";
     }
 }

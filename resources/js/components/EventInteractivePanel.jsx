@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-    Sparkles, Music, Disc, Gift, Tv, ExternalLink, Copy, Check,
+    Sparkles, Music, Disc, Gift, Tv, ExternalLink, Copy, Check, Send,
     Share2, Eye, QrCode, Settings, Calendar, Heart, ShieldCheck, Lock, Radio, X, Trophy, MapPin, Link2
 } from 'lucide-react';
 import EventInvitationSettingsModal from './EventInvitationSettingsModal';
@@ -18,7 +18,7 @@ const formatEventDate = (iso) => {
     return `${parseInt(m[3], 10)} ${monthName} ${m[1]}`;
 };
 
-export default function EventInteractivePanel({ event, user, onUpdateEvent, showToast }) {
+export default function EventInteractivePanel({ event, user, guests = [], onUpdateEvent, onOpenWhatsAppModal, showToast }) {
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isSongsOpen, setIsSongsOpen] = useState(false);
     const [isDedicationsOpen, setIsDedicationsOpen] = useState(false);
@@ -132,6 +132,7 @@ export default function EventInteractivePanel({ event, user, onUpdateEvent, show
     const formattedDate = formatEventDate(event.event_date);
     const coupleTitle = event.couple_names || event.title;
     const customGiftsCount = Array.isArray(event.gift_settings?.custom_gifts) ? event.gift_settings.custom_gifts.length : 0;
+    const pendingSendCount = Array.isArray(guests) ? guests.filter((g) => g.whatsapp_status !== 'sent' && g.phone).length : 0;
 
     return (
         <div className="space-y-6 font-sans animate-fade-in">
@@ -254,6 +255,19 @@ export default function EventInteractivePanel({ event, user, onUpdateEvent, show
                             <Settings className="w-4 h-4" />
                             <span>Configurar Invitación</span>
                         </button>
+
+                        {onOpenWhatsAppModal && event.has_digital_invitation && (
+                            <button
+                                type="button"
+                                onClick={onOpenWhatsAppModal}
+                                disabled={!isEventActive}
+                                title="Enviar la invitación web personalizada a los invitados por WhatsApp (incluye el enlace único de confirmación de cada invitado)"
+                                className="px-4 py-3 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-950/30 transition-all active:scale-[0.98] flex items-center gap-2 cursor-pointer"
+                            >
+                                <Send className="w-4 h-4" />
+                                <span>Enviar a Invitados{pendingSendCount > 0 ? ` (${pendingSendCount})` : ''}</span>
+                            </button>
+                        )}
 
                         <a
                             href={publicInvitationUrl}
@@ -622,11 +636,11 @@ export default function EventInteractivePanel({ event, user, onUpdateEvent, show
                             <div className="flex items-center gap-2">
                                 <span className="w-2 h-2 rounded-full bg-rose-500" />
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                                    Invitación Web
+                                    Invitación Web (Vista General)
                                 </span>
                             </div>
                             <p className="text-[11px] text-stone-500 dark:text-zinc-400">
-                                Enlace principal para enviar a los invitados
+                                Vista pública sin confirmación. Para confirmar, cada invitado recibe su link único al enviar por WhatsApp o desde el listado.
                             </p>
                             <div className="text-[11px] font-mono text-stone-700 dark:text-zinc-300 bg-white dark:bg-zinc-950/70 px-2.5 py-1.5 rounded-lg border border-stone-200/70 dark:border-zinc-800 truncate">
                                 {publicInvitationUrl}

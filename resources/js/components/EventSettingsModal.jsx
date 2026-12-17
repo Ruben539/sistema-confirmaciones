@@ -170,7 +170,27 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
         ? (formData.message_template_single || adaptSinglePluralPhrases(formData.message_template, 1))
         : (formData.message_template || '');
 
-    const previewMessageText = filterConditionalTags(previewRaw, isSinglePreview ? 1 : 3)
+    let previewWithAutoLines = filterConditionalTags(previewRaw, isSinglePreview ? 1 : 3);
+    if (event?.has_digital_invitation) {
+        previewWithAutoLines = previewWithAutoLines
+            .replace(/\n*\s*respond[eé][^\n]*\n+\s*(?:1️⃣|\*?1\*?)[^\n]*\n+\s*(?:2️⃣|\*?2\*?)[^\n]*/gi, '')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+    }
+    if (!isSinglePreview && !previewWithAutoLines.includes('{lugares}')) {
+        const line = '🎟️ Lugares reservados: *{lugares}*';
+        previewWithAutoLines = /^.*respond/im.test(previewWithAutoLines)
+            ? previewWithAutoLines.replace(/^(.*respond)/im, `${line}\n\n$1`)
+            : `${previewWithAutoLines}\n\n${line}`;
+    }
+    if (event?.has_digital_invitation && !previewWithAutoLines.includes('{link}')) {
+        const linkLine = '💌 Ver tu invitación y confirmar: {link}';
+        previewWithAutoLines = /^.*respond/im.test(previewWithAutoLines)
+            ? previewWithAutoLines.replace(/^(.*respond)/im, `${linkLine}\n\n$1`)
+            : `${previewWithAutoLines}\n\n${linkLine}`;
+    }
+
+    const previewMessageText = previewWithAutoLines
         .replace(/\{nombre\}/g, isSinglePreview ? 'Mirtha Noguera' : 'Familia Gómez')
         .replace(/\{pareja\}/g, formData.couple_names || formData.title || 'nosotros')
         .replace(/\{lugares\}/g, isSinglePreview ? '1 persona' : '3 personas')
@@ -495,22 +515,25 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
 
                             {templateTab === 'single' ? (
                                 <div className="space-y-1.5 p-3.5 rounded-2xl bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                                             Plantilla para Invitación Individual (1 persona)
                                         </span>
-                                        {!formData.message_template_single && formData.message_template && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    const adapted = adaptSinglePluralPhrases(formData.message_template, 1);
-                                                    setFormData({ ...formData, message_template_single: adapted });
-                                                }}
-                                                className="text-[11px] text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 font-semibold underline"
-                                            >
-                                                Copiar y adaptar desde plantilla grupal
-                                            </button>
-                                        )}
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[11px] text-zinc-400 font-normal">Variables: &#123;nombre&#125;, &#123;pareja&#125;, &#123;lugar&#125;, &#123;link&#125;</span>
+                                            {!formData.message_template_single && formData.message_template && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const adapted = adaptSinglePluralPhrases(formData.message_template, 1);
+                                                        setFormData({ ...formData, message_template_single: adapted });
+                                                    }}
+                                                    className="text-[11px] text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 font-semibold underline"
+                                                >
+                                                    Copiar y adaptar desde plantilla grupal
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                     <textarea
                                         rows={6}
@@ -521,15 +544,18 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                     />
                                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                                         💡 Se envía automáticamente cuando la invitación es para <strong>1 persona</strong>. Si lo dejás en blanco, el sistema adaptará de forma inteligente la plantilla grupal a singular.
+                                        {event?.has_digital_invitation && (
+                                            <> Con la Invitación Digital activa, el bot de WhatsApp no interactúa con el invitado: las opciones «1/2» se omiten y, si no incluís <strong>&#123;link&#125;</strong>, se agrega automáticamente el enlace personal para confirmar desde la web.</>
+                                        )}
                                     </p>
                                 </div>
                             ) : (
                                 <div className="space-y-1.5 p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/60 dark:border-zinc-700/60">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
                                             Plantilla para Invitaciones Grupales o Familias (2 o más personas)
                                         </span>
-                                        <span className="text-[11px] text-zinc-400 font-normal">Variables: &#123;nombre&#125;, &#123;pareja&#125;, &#123;lugares&#125;, &#123;lugar&#125;</span>
+                                        <span className="text-[11px] text-zinc-400 font-normal">Variables: &#123;nombre&#125;, &#123;pareja&#125;, &#123;lugares&#125;, &#123;lugar&#125;, &#123;link&#125;</span>
                                     </div>
                                     <textarea
                                         rows={6}
@@ -539,6 +565,9 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                     />
                                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                                         💡 Se envía a invitaciones de <strong>2 o más personas</strong>. Agrega automáticamente «🎟️ Lugares reservados: 5 personas» antes de «Respondé…» si no usaste &#123;lugares&#125;.
+                                        {event?.has_digital_invitation && (
+                                            <> Con la Invitación Digital activa, el bot de WhatsApp no interactúa con el invitado: las opciones «1/2» se omiten y, si no incluís <strong>&#123;link&#125;</strong>, se agrega automáticamente el enlace personal para confirmar desde la web.</>
+                                        )}
                                     </p>
                                 </div>
                             )}

@@ -264,7 +264,9 @@ function Dashboard({ user, onLogout }) {
         const places = Math.max(1, g.passes || 1);
         let text = `¡Hola, ${firstName(g)}! 🙏 Te pedimos disculpas por la confusión: revisamos la lista de invitados de la celebración de ${hostsText()} y tu invitación es para *${peopleText(places)}*.`;
         if (g.confirmed_passes > 0 && g.confirmed_passes !== places) {
-            text += `\n\nTenemos confirmadas *${g.confirmed_passes}*. Si cambia, respondé este mensaje y lo actualizamos.`;
+            text += activeEvent?.has_digital_invitation
+                ? `\n\nTenemos confirmadas *${g.confirmed_passes}*. Si cambia, podés actualizar tu respuesta desde tu invitación web: ${window.location.origin}/confirmar/${g.token}`
+                : `\n\nTenemos confirmadas *${g.confirmed_passes}*. Si cambia, respondé este mensaje y lo actualizamos.`;
         }
         return `${text}\n\nTu pase de ingreso sigue siendo el mismo. ¡Gracias por tu comprensión! 💛`;
     };
@@ -278,7 +280,9 @@ function Dashboard({ user, onLogout }) {
             + (deadline ? `\n\n⏰ Podés confirmar hasta el ${deadline}.` : '')
             + `\n📍 ${activeEvent?.location || ''}`
             + `\n\n🎟️ Lugares reservados: *${peopleText(Math.max(1, g.passes || 1))}*`
-            + '\n\nRespondé este mensaje con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder';
+            + (activeEvent?.has_digital_invitation
+                ? `\n\n💌 Ingresá a tu invitación web para confirmar tu asistencia:\n${window.location.origin}/confirmar/${g.token}`
+                : '\n\nRespondé este mensaje con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder');
     };
 
     // Guests told a number of people that later changed (corrected list / edited): reminder or apology
@@ -667,7 +671,9 @@ function Dashboard({ user, onLogout }) {
                         <EventInteractivePanel
                             event={activeEvent}
                             user={user}
+                            guests={guests}
                             onUpdateEvent={handleSelectEvent}
+                            onOpenWhatsAppModal={!isHostess && activeEvent?.is_active !== false ? () => setIsWhatsAppModalOpen(true) : null}
                             showToast={showToast}
                         />
                     ) : activeTab === 'guests' ? (
