@@ -117,16 +117,26 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                     setSongRequests(json.song_requests);
                 }
                 if (json.guest) {
+                    const alreadyAnswered = ['confirmed', 'attended', 'declined'].includes(json.guest.status);
                     setStatus(json.guest.status === 'declined' ? 'declined' : 'confirmed');
-                    setConfirmedAdults(json.guest.confirmed_adults > 0 ? json.guest.confirmed_adults : (json.guest.adults || 1));
-                    setConfirmedYouth(json.guest.confirmed_youth > 0 ? json.guest.confirmed_youth : (json.guest.youth || 0));
-                    setConfirmedChildren(json.guest.confirmed_children > 0 ? json.guest.confirmed_children : (json.guest.children || 0));
+                    if (alreadyAnswered && (json.guest.confirmed_passes || 0) > 0) {
+                        setConfirmedAdults(json.guest.confirmed_adults ?? 0);
+                        setConfirmedYouth(json.guest.confirmed_youth ?? 0);
+                        setConfirmedChildren(json.guest.confirmed_children ?? 0);
+                    } else {
+                        setConfirmedAdults(json.guest.confirmed_adults > 0 ? json.guest.confirmed_adults : (json.guest.adults || 1));
+                        setConfirmedYouth(json.guest.confirmed_youth > 0 ? json.guest.confirmed_youth : (json.guest.youth || 0));
+                        setConfirmedChildren(json.guest.confirmed_children > 0 ? json.guest.confirmed_children : (json.guest.children || 0));
+                    }
                     setDietary(json.guest.dietary_restrictions || '');
                     setNotes(json.guest.notes || '');
                     setSongSuggestion(json.guest.song_suggestion || '');
                     setDedicationAuthor(json.guest.name || '');
                     setDjRequesterName(json.guest.name || '');
                     setTriviaPlayerName(json.guest.name || '');
+                    if (!demo && alreadyAnswered) {
+                        setSubmitted(true);
+                    }
                 }
             } else {
                 setError('Enlace de invitación no encontrado o expirado.');
@@ -242,6 +252,9 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
             });
 
             if (ok) {
+                if (json?.guest) {
+                    setData(prev => prev ? { ...prev, guest: json.guest } : prev);
+                }
                 setSubmitted(true);
             } else {
                 setError(json?.message || 'Error al guardar la respuesta.');
@@ -2106,7 +2119,7 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                             )}
                         </div>
 
-                        {data.is_expired ? (
+                        {data.is_expired && !['confirmed', 'attended'].includes(guest.status) ? (
                             <div className="bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl p-6 text-center space-y-2">
                                 <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
                                 <h4 className="font-serif-luxury text-lg font-semibold text-rose-900 dark:text-rose-200">Plazo de Confirmación Finalizado</h4>
@@ -2114,24 +2127,30 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                     El plazo máximo para confirmar fue el {data.deadline_date}. Por favor contactá directamente a los organizadores.
                                 </p>
                             </div>
-                        ) : submitted ? (
+                        ) : (submitted || guest.status === 'attended' || (data.is_expired && guest.status === 'confirmed')) ? (
                             <div className="bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/80 rounded-3xl p-6 sm:p-8 text-center space-y-5 animate-fade-in">
                                 <div className="w-16 h-16 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-full flex items-center justify-center mx-auto shadow-lg">
                                     <CheckCircle2 className="w-9 h-9" />
                                 </div>
                                 <div className="space-y-1.5">
                                     <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-white">
-                                        ¡Respuesta Registrada!
+                                        {guest.status === 'attended'
+                                            ? '¡Bienvenido/a al Evento!'
+                                            : status === 'confirmed'
+                                                ? '¡Asistencia Confirmada!'
+                                                : '¡Respuesta Registrada!'}
                                     </h3>
                                     <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 max-w-sm mx-auto leading-relaxed">
-                                        {status === 'confirmed'
-                                            ? `¡Muchas gracias, ${guest.name}! Te esperamos con mucha alegría.`
-                                            : `Agradecemos mucho que nos hayas avisado, ${guest.name}.`}
+                                        {guest.status === 'attended'
+                                            ? `Tu ingreso ya fue registrado, ${guest.name}. ¡Que disfrutes la celebración!`
+                                            : status === 'confirmed'
+                                                ? `¡Muchas gracias, ${guest.name}! Te esperamos con mucha alegría.`
+                                                : `Agradecemos mucho que nos hayas avisado, ${guest.name}.`}
                                     </p>
                                 </div>
 
                                 {/* VIP Ticket Entrance Pass QR Code */}
-                                {status === 'confirmed' && (
+                                {(status === 'confirmed' || guest.status === 'attended') && (
                                     <div className="bg-white dark:bg-zinc-900 border border-amber-300/60 dark:border-amber-500/30 rounded-3xl max-w-xs mx-auto shadow-xl overflow-hidden">
                                         <div className="bg-gradient-to-r from-[#2B1820] via-[#4A2030] to-[#2B1820] px-5 py-3 text-amber-100">
                                             <div className="text-[10px] font-bold uppercase tracking-[0.26em] text-amber-200/90">
@@ -2170,15 +2189,17 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                     </div>
                                 )}
 
-                                <div className="pt-1 flex flex-wrap justify-center gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSubmitted(false)}
-                                        className="text-xs font-semibold text-stone-500 hover:text-stone-800 dark:hover:text-white underline underline-offset-4 cursor-pointer"
-                                    >
-                                        Modificar mi respuesta
-                                    </button>
-                                </div>
+                                {!data.is_expired && guest.status !== 'attended' && (
+                                    <div className="pt-1 flex flex-wrap justify-center gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setSubmitted(false)}
+                                            className="text-xs font-semibold text-stone-500 hover:text-stone-800 dark:hover:text-white underline underline-offset-4 cursor-pointer"
+                                        >
+                                            Modificar mi respuesta
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit} className="space-y-5">

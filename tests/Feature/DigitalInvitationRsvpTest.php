@@ -132,4 +132,43 @@ class DigitalInvitationRsvpTest extends TestCase
         $this->assertStringNotContainsString('🤖', $reminder);
         $this->assertLessThan(strpos($reminder, '💌 Ingresá'), strpos($reminder, '🎟️ Lugares reservados'));
     }
+
+    public function test_attended_guest_cannot_overwrite_status_via_web_rsvp(): void
+    {
+        [$event, $guest] = $this->makeEventAndGuest(true);
+        $guest->update(['status' => 'attended', 'confirmed_passes' => 2, 'attended_at' => now()]);
+
+        $response = $this->postJson('/api/rsvp/TOK-DIGITAL-123', [
+            'status' => 'declined',
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertSame('attended', $guest->fresh()->status);
+    }
+
+    public function test_resubmitting_same_confirmation_does_not_resend_whatsapp_qr(): void
+    {
+        config()->set('whatsapp.automation_enabled', true);
+        \Illuminate\Support\Facades\Http::fake();
+        [$event, $guest] = $this->makeEventAndGuest(true);
+        $guest->update([
+            'status' => 'confirmed',
+            'confirmed_adults' => 2,
+            'confirmed_passes' => 2,
+        ]);
+
+        $response = $this->postJson('/api/rsvp/TOK-DIGITAL-123', [
+            'status' => 'confirmed',
+            'confirmed_adults' => 2,
+            'confirmed_youth' => 0,
+            'confirmed_children' => 0,
+            'confirmed_passes' => 2,
+            'dietary_restrictions' => 'Vegetariano',
+            'notes' => 'Actualizo solo la dieta',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame('Vegetariano', $guest->fresh()->dietary_restrictions);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
 }

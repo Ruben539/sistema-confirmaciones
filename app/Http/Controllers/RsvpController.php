@@ -82,6 +82,12 @@ class RsvpController extends Controller
         $guest = Guest::with('event')->where('token', $token)->firstOrFail();
         $event = $guest->event;
 
+        if ($guest->status === 'attended') {
+            return response()->json([
+                'message' => 'Tu ingreso al evento ya fue registrado, por lo que no se puede modificar la confirmación.'
+            ], 422);
+        }
+
         if ($event && !$event->isActive()) {
             return response()->json([
                 'message' => "{$event->inactiveReason()} Ya no se reciben confirmaciones para este evento."
@@ -168,13 +174,20 @@ class RsvpController extends Controller
         $updateData['conversation_state'] = 'completed';
         $updateData['pending_correction_from'] = null;
 
+        $previousStatus = $guest->status;
+        $previousPasses = (int) $guest->confirmed_passes;
+
         $guest->update($updateData);
 
         if ($validated['status'] === 'confirmed') {
             EventMilestoneService::checkMilestone($guest->event_id);
 
-            // Enviar Pase Digital con QR al WhatsApp del invitado si tiene teléfono
-            if (!empty($guest->phone)) {
+            // Send the WhatsApp QR pass on initial confirmation (or if confirmed headcount changed),
+            // avoiding duplicate QR messages when the guest just edits notes/dietary or resubmits.
+            $shouldSendPass = $previousStatus !== 'confirmed'
+                || $previousPasses !== (int) $updateData['confirmed_passes'];
+
+            if ($shouldSendPass && !empty($guest->phone)) {
                 $this->sendWhatsAppQrPass($guest);
             }
         }
