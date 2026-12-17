@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, LayoutDashboard, Calendar, Users, Settings, Plus, LogOut, ChevronLeft, ChevronRight, Sparkles, ShieldCheck, UserCheck, Radio, Sun, Moon, LayoutGrid, Bot, Clock, Tag, Smartphone, MessageSquare, Phone, FileSpreadsheet, ClipboardList, Wallet, PackageX, Tags, Upload, Contact } from 'lucide-react';
+import { Heart, LayoutDashboard, Calendar, Users, Settings, Plus, LogOut, ChevronLeft, ChevronRight, Sparkles, ShieldCheck, UserCheck, Radio, Sun, Moon, LayoutGrid, Bot, Clock, Tag, Smartphone, MessageSquare, Phone, FileSpreadsheet, ClipboardList, Wallet, PackageX, Tags, Upload, Contact, Ticket } from 'lucide-react';
 
 // "Casita Quinta" menu: one screen per sheet of the old Excel
 const CASITA_ITEMS = [
@@ -135,6 +135,15 @@ export default function Sidebar({
                     >
                         <Users className={`w-4 h-4 shrink-0 ${activeTab === 'guests' ? 'text-amber-200' : ''}`} />
                         {!collapsed && <span>Lista de Invitados</span>}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('bracelets')}
+                        className={navItemClass(activeTab === 'bracelets')}
+                    >
+                        <Ticket className={`w-4 h-4 shrink-0 ${activeTab === 'bracelets' ? 'text-amber-200' : ''}`} />
+                        {!collapsed && <span>Pulseras y Acceso</span>}
                     </button>
 
                     {!isHostess && (

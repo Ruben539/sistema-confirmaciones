@@ -93,6 +93,7 @@ class Event extends Model
         'features_enabled', // JSON: { spotify, gifts, music_suggestions, countdown, guest_dedications, dress_code }
         'dedications_require_approval', // Boolean: new dedications wait for approval before reaching the big screen
         'invitation_styles', // JSON: { preset, mode, primary_color, secondary_color, font_family, background_type, background_value, ... }
+        'bracelet_mode', // 'none' | 'access': access bracelets for the door (see Bracelet::MODES)
     ];
 
     protected $casts = [
@@ -342,6 +343,16 @@ class Event extends Model
     public function dedications()
     {
         return $this->hasMany(EventDedication::class)->latest();
+    }
+
+    public function bracelets()
+    {
+        return $this->hasMany(Bracelet::class);
+    }
+
+    public function usesBracelets(): bool
+    {
+        return ($this->bracelet_mode ?? Bracelet::MODE_NONE) !== Bracelet::MODE_NONE;
     }
 
     public function triviaResponses()

@@ -120,7 +120,12 @@ class Guest extends Model
                 $via = GuestActivity::context('via');
                 if ($to === 'attended') {
                     $people = $guest->groupSize() > 1 ? " · {$guest->attended_people} de {$guest->groupSize()} personas" : '';
-                    GuestActivity::record($guest, 'checked_in', ($via === 'scan' ? 'Ingresó (QR escaneado)' : 'Ingresó (marcado a mano)') . $people, ['from' => $from]);
+                    $how = match ($via) {
+                        'scan' => 'Ingresó (QR escaneado)',
+                        'bracelet' => 'Ingresó (pulsera)',
+                        default => 'Ingresó (marcado a mano)',
+                    };
+                    GuestActivity::record($guest, 'checked_in', $how . $people, ['from' => $from]);
                 } elseif ($from === 'attended') {
                     GuestActivity::record($guest, 'check_in_undone', 'Se deshizo el ingreso', ['to' => $to]);
                 } elseif ($to === 'confirmed') {
@@ -139,6 +144,8 @@ class Guest extends Model
                     $guest->members()->whereNull('attended_at')->update(['attended_at' => now()]);
                 } elseif ($guest->getOriginal('status') === 'attended') {
                     $guest->members()->whereNotNull('attended_at')->update(['attended_at' => null]);
+                    // Their bracelets count as not used yet: the next scan lets them in again
+                    Bracelet::where('guest_id', $guest->id)->whereNotNull('checked_in_at')->update(['checked_in_at' => null]);
                 }
             }
 

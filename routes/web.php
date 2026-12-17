@@ -6,6 +6,7 @@ use App\Http\Controllers\GuestController;
 use App\Http\Controllers\HostessController;
 use App\Http\Controllers\RsvpController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BraceletController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\AppReleaseController;
 use App\Http\Controllers\PlannerController;
@@ -185,6 +186,18 @@ Route::prefix('api')->group(function () {
         // Acreditación en puerta (escaneo de QR)
         Route::post('/check-in/scan', [GuestController::class, 'scanQrCheckIn']);
         Route::post('/check-in/{token}', [GuestController::class, 'scanQrCheckIn']);
+
+        // Pulseras de acceso: lotes imprimibles, entrega en puerta y validación de asistencia
+        Route::get('/events/{eventId}/bracelets', [BraceletController::class, 'index']);
+        Route::put('/events/{eventId}/bracelets/settings', [BraceletController::class, 'updateSettings']);
+        Route::post('/events/{eventId}/bracelets/batch', [BraceletController::class, 'storeBatch']);
+        Route::post('/events/{eventId}/bracelets/personalized', [BraceletController::class, 'storePersonalized']);
+        Route::post('/events/{eventId}/bracelets/print', [BraceletController::class, 'print']);
+        Route::post('/events/{eventId}/bracelets/lookup', [BraceletController::class, 'lookup']);
+        Route::post('/events/{eventId}/bracelets/link', [BraceletController::class, 'link']);
+        Route::post('/bracelets/scan', [BraceletController::class, 'scan']);
+        Route::post('/bracelets/{id}/unlink', [BraceletController::class, 'unlink']);
+        Route::post('/bracelets/{id}/revoke', [BraceletController::class, 'revoke']);
 
         // Plan Upgrade Requests & Admin Approval Routes
         Route::get('/plan-requests', [PlanRequestController::class, 'index']);

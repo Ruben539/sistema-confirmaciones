@@ -24,6 +24,7 @@ import MessagesInbox from './components/MessagesInbox';
 import SendReviewModal from './components/SendReviewModal';
 import WhatsAppWeb from './components/WhatsAppWeb';
 import AiListAssistant from './components/AiListAssistant';
+import BraceletsPanel from './components/BraceletsPanel';
 import EventInteractivePanel from './components/EventInteractivePanel';
 import CasitaModule from './components/casita/CasitaModule';
 import { usePendingContracts } from './components/ContractPanel';
@@ -47,10 +48,10 @@ function Dashboard({ user, onLogout }) {
     const botOn = user?.whatsapp_automation === true;
     // Anfitriona: her only screen is the guest list of her assigned events
     const [activeTab, setActiveTab] = useState(isHostess ? 'guests' : 'dashboard');
-    const isEventView = ['dashboard', 'guests', 'tables', 'timing', 'invitation', 'ai-list', 'whatsapp', 'messages'].includes(activeTab);
+    const isEventView = ['dashboard', 'guests', 'bracelets', 'tables', 'timing', 'invitation', 'ai-list', 'whatsapp', 'messages'].includes(activeTab);
 
     useEffect(() => {
-        if (isHostess && !['guests', 'app'].includes(activeTab)) setActiveTab('guests');
+        if (isHostess && !['guests', 'bracelets', 'app'].includes(activeTab)) setActiveTab('guests');
     }, [isHostess, activeTab]);
 
     // New mobile app version not downloaded / dismissed yet (planners and hostesses)
@@ -637,6 +638,14 @@ function Dashboard({ user, onLogout }) {
                     ) : activeTab === 'event_types' && user?.role === 'admin' ? (
                         <EventTypesManagement
                             showToast={showToast}
+                        />
+                    ) : activeTab === 'bracelets' ? (
+                        <BraceletsPanel
+                            event={activeEvent}
+                            user={user}
+                            guests={guests}
+                            showToast={showToast}
+                            onGuestsChanged={() => activeEvent && loadGuests(activeEvent.id)}
                         />
                     ) : activeTab === 'tables' ? (
                         <TableDistribution

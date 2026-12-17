@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Bracelet;
 use App\Models\Event;
 use App\Models\Guest;
 use App\Models\GuestMember;
 use App\Models\Table;
 use App\Jobs\SendWhatsAppMessageJob;
+use App\Services\BraceletAccess;
+use App\Services\GuestCheckIn;
 use App\Services\WhatsAppMessage;
 use App\Services\WhatsAppThrottle;
 use Illuminate\Http\Request;
@@ -707,6 +710,8 @@ class GuestController extends Controller
         \App\Models\GuestMessage::where('guest_id', $other->id)->update(['guest_id' => $holder->id]);
         \App\Models\GuestActivity::where('guest_id', $other->id)->update(['guest_id' => $holder->id]);
         GuestMember::where('guest_id', $other->id)->update(['guest_id' => $holder->id]);
+        // Bracelets follow their people; the other holder is now a companion of this invitation
+        Bracelet::where('guest_id', $other->id)->update(['guest_id' => $holder->id, 'is_holder' => false]);
         \App\Models\GuestActivity::record($holder, 'merged', "Unificada con la invitación de {$other->name} ({$other->phone}): es la misma, con otro número");
 
         $other->delete();
@@ -1281,6 +1286,13 @@ class GuestController extends Controller
             $cleanToken = substr($cleanToken, strrpos($cleanToken, '/') + 1);
         }
 
+        // A bracelet read with the pass scanner is validated as a bracelet (same answer format for the app)
+        if (Bracelet::looksLikeCode($cleanToken)) {
+            [$payload, $httpStatus] = BraceletAccess::scan($cleanToken, Auth::user());
+
+            return response()->json($payload, $httpStatus);
+        }
+
         $guest = Guest::with(['event', 'members'])->where('token', $cleanToken)->first();
 
         if (!$guest) {
@@ -1326,8 +1338,8 @@ class GuestController extends Controller
 
         // Group invitations can come in parts: the same QR is valid until the whole group went in.
         // At the door the whole invitation counts, even if the holder confirmed fewer people
-        $group = max($guest->groupSize(), (int) $guest->passes);
-        $inside = $guest->status === 'attended' ? ((int) $guest->attended_people > 0 ? (int) $guest->attended_people : $group) : 0;
+        $group = GuestCheckIn::groupSize($guest);
+        $inside = GuestCheckIn::insideCount($guest);
         $remaining = max(0, $group - $inside);
 
         if ($remaining === 0) {
@@ -1347,41 +1359,12 @@ class GuestController extends Controller
             ], 409);
         }
 
-        // Who of the group is already inside, by name (holder + named companions)
-        $peopleList = collect([[
-            'key' => 'holder',
-            'name' => $guest->name,
-            'category' => null,
-            'table_number' => $guest->table_number,
-            'inside' => $inside > 0 && ($guest->holder_attended_at !== null || $guest->members->isEmpty()),
-        ]])->concat($guest->members->map(fn ($m) => [
-            'key' => (string) $m->id,
-            'name' => $m->name,
-            'category' => $m->category,
-            'table_number' => $m->table_number ?: $guest->table_number,
-            'inside' => $m->attended_at !== null,
-        ]))->values();
-
-        // Every person of the invitation is listed, also the companions without a name loaded
-        // ("Acompañante 3"): those are only counted, so the first ones already counted show as inside
-        $unnamed = max(0, $group - $peopleList->count());
-        $unnamedInside = max(0, $inside - $peopleList->where('inside', true)->count());
-        for ($i = 1; $i <= $unnamed; $i++) {
-            $peopleList->push([
-                'key' => "u{$i}",
-                'name' => 'Acompañante ' . ($peopleList->count()),
-                'category' => null,
-                'table_number' => $guest->table_number,
-                'inside' => $i <= $unnamedInside,
-                'unnamed' => true,
-            ]);
-        }
-
         // The app asks how many are entering now (apps without this ask let the whole remaining group in)
         $people = $request->input('people');
         $chosen = collect((array) $request->input('members', []))->map(fn ($k) => (string) $k);
         // Group invitation: the app shows everyone of the invitation and the hostess ticks who is here
         if ($people === null && $chosen->isEmpty() && $request->boolean('partial') && $group > 1) {
+            $peopleList = GuestCheckIn::people($guest);
             return response()->json([
                 'success' => false,
                 'status' => 'ask_people',
@@ -1396,29 +1379,11 @@ class GuestController extends Controller
                 'people' => $peopleList->values(),
             ]);
         }
-        $entering = $people === null && $chosen->isEmpty()
-            ? $remaining
-            : max(1, min($remaining, $people !== null ? (int) $people : $chosen->count()));
+        $admitted = GuestCheckIn::admit($guest, $chosen, $people !== null ? (int) $people : null);
+        $entering = $admitted['entering'];
+        $enteringList = $admitted['names'];
 
-        // Named people going in: the ones chosen, or everyone still outside when the whole rest enters
-        $enteringNames = ($chosen->isEmpty() && $entering === $remaining)
-            ? $peopleList->where('inside', false)->pluck('key')
-            : $chosen->intersect($peopleList->where('inside', false)->pluck('key'))->take($entering);
-        $memberIds = $enteringNames->reject(fn ($k) => $k === 'holder' || str_starts_with($k, 'u'))->map(fn ($k) => (int) $k)->values();
-
-        $nowLocal = now()->setTimezone('America/Asuncion');
-        if ($memberIds->isNotEmpty()) {
-            $guest->members()->whereIn('id', $memberIds)->whereNull('attended_at')->update(['attended_at' => $nowLocal]);
-        }
-        \App\Models\GuestActivity::withContext(['via' => 'scan'], fn () => $guest->update(array_filter([
-            'status' => 'attended',
-            'attended_at' => $guest->attended_at ?? $nowLocal,
-            'attended_people' => $inside + $entering,
-            'holder_attended_at' => $enteringNames->contains('holder') ? $nowLocal : null,
-        ], fn ($v) => $v !== null)));
-        $enteringList = $peopleList->whereIn('key', $enteringNames->all())->pluck('name')->values();
-
-        $insideNow = $inside + $entering;
+        $insideNow = $admitted['inside'];
         $groupText = $group > 1
             ? ($insideNow < $group ? " Ingresan {$entering} · {$insideNow} de {$group} (faltan " . ($group - $insideNow) . ").": " Grupo completo: {$group} de {$group}.")
             : '';
