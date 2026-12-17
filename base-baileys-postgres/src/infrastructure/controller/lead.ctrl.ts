@@ -9,9 +9,11 @@ class LeadCtrl {
       const { message, phone, groupJid, mediaUrl } = body;
       const response = await this.leadCreator.sendMessageAndSave({ message, phone, groupJid, mediaUrl });
       res.send(response);
-    } catch (error) {
+    } catch (error: any) {
+      const detail = error?.message || "Error desconocido";
       console.error("[LeadCtrl] Error al enviar mensaje:", error);
-      res.status(500).send({ error: "No se pudo enviar el mensaje" });
+      const status = detail.includes("no está registrado en WhatsApp") ? 422 : 500;
+      res.status(status).send({ error: "No se pudo enviar el mensaje", detail });
     }
   };
 }

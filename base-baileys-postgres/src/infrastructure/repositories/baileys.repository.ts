@@ -115,6 +115,7 @@ export class BaileysTransporter implements LeadExternal {
         logger: pino({ level: "silent" }),
         retryRequestDelayMs: 250,
         maxMsgRetryCount: 5,
+        defaultQueryTimeoutMs: 60000,
         msgRetryCounterCache: this.msgRetryCounterCache as any,
         // A person isn't "online" 24 h a day: WhatsApp watches it
         markOnlineOnConnect: false,
@@ -481,7 +482,7 @@ export class BaileysTransporter implements LeadExternal {
    * rest so it never fires at the same time as another message.
    */
   async editMsg({ jid, id, message }: { jid: string; id: string; message: string }): Promise<any> {
-    this.sendQueue = this.sendQueue.then(async () => {
+    const task = async () => {
       if (!this.connection || this.connectionState?.connection !== "open") {
         throw new Error("No se puede editar: la conexión con WhatsApp no está abierta.");
       }
@@ -490,13 +491,18 @@ export class BaileysTransporter implements LeadExternal {
       this.lastSendTimestamp = Date.now();
       console.log(`[Baileys] <<< Mensaje ${id} editado en ${jid}`);
       return response;
-    });
-    return this.sendQueue;
+    };
+    const run = this.sendQueue.then(task, task);
+    this.sendQueue = run.catch(() => {});
+    return run;
   }
 
   async sendMsg({ message, phone, groupJid, replyJid, mediaUrl }: { message: string; phone: string; groupJid?: string; replyJid?: string; mediaUrl?: string }): Promise<any> {
-    this.sendQueue = this.sendQueue.then(() => this.executeSend({ message, phone, groupJid, replyJid, mediaUrl }));
-    return this.sendQueue;
+    const task = () => this.executeSend({ message, phone, groupJid, replyJid, mediaUrl });
+    const run = this.sendQueue.then(task, task);
+    // Keep the queue alive even if one send fails; otherwise a single rejection poisons every future send.
+    this.sendQueue = run.catch(() => {});
+    return run;
   }
 
   private async executeSend({ message, phone, groupJid, replyJid, mediaUrl }: { message: string; phone: string; groupJid?: string; replyJid?: string; mediaUrl?: string }): Promise<any> {
@@ -529,6 +535,7 @@ export class BaileysTransporter implements LeadExternal {
       const lastMsg = this.lastMsgMap.get(cleanPhone);
 
       let jid: string;
+      let fallbackLid: string | undefined;
       const sendOptions: any = {};
 
       if (groupJid) {
@@ -539,10 +546,28 @@ export class BaileysTransporter implements LeadExternal {
         jid = lastMsg.key.remoteJid;
         // Only the automatic answers quote the guest's message; one written by a person goes as a normal message
         if (isConversationalReply) sendOptions.quoted = lastMsg;
-      } else if (replyJid && replyJid.endsWith("@s.whatsapp.net")) {
+      } else if (replyJid && (replyJid.endsWith("@s.whatsapp.net") || replyJid.endsWith("@lid"))) {
         jid = replyJid;
       } else if (cleanPhone) {
         jid = `${cleanPhone}@s.whatsapp.net`;
+        // Resolve canonical JID (and optional LID) on WhatsApp before asserting Signal sessions
+        try {
+          const check = await this.connection.onWhatsApp(cleanPhone);
+          const match: any = Array.isArray(check) ? check[0] : null;
+          if (match) {
+            if (!match.exists) {
+              throw new Error(`El número ${cleanPhone} no está registrado en WhatsApp.`);
+            }
+            if (match.jid) jid = match.jid;
+            if (match.lid && match.lid !== jid) fallbackLid = match.lid;
+            console.log(`[Baileys] onWhatsApp(${cleanPhone}) -> jid=${jid}${fallbackLid ? ` lid=${fallbackLid}` : ""}`);
+          }
+        } catch (checkErr: any) {
+          if (checkErr?.message?.includes("no está registrado en WhatsApp")) {
+            throw checkErr;
+          }
+          console.warn(`[Baileys] No se pudo verificar onWhatsApp(${cleanPhone}):`, checkErr?.message || checkErr);
+        }
       } else {
         throw new Error(`No se pudo determinar un JID válido para el número "${phone}"`);
       }
@@ -558,17 +583,34 @@ export class BaileysTransporter implements LeadExternal {
         messageContent = { text: message };
       }
 
-      console.log(`[Baileys] >>> Destino final resolved JID: ${jid}${sendOptions.quoted ? " (con cita / quoted)" : ""}${mediaUrl ? " (con imagen QR)" : ""}`);
+      console.log(`[Baileys] >>> Destino final resolved JID: ${jid}${sendOptions.quoted ? " (con cita / quoted)" : ""}${mediaUrl ? " (con imagen)" : ""}`);
       if (!groupJid) await this.simulateTyping(jid, message);
+
+      const dispatchToJid = async (targetJid: string) => {
+        try {
+          return await this.connection!.sendMessage(targetJid, messageContent, sendOptions);
+        } catch (mediaError) {
+          if (!messageContent.image) throw mediaError;
+          // If session assertion itself failed (bad-request), retrying text on the same JID will hit the same error
+          if ((mediaError as Error)?.message === "bad-request") throw mediaError;
+          // Si falla la descarga/envío de la imagen, enviar igual el texto con el link si aplica
+          console.warn(`[Baileys] No se pudo enviar la imagen a ${targetJid} (${(mediaError as Error).message}). Se envía solo el texto.`);
+          const qrLink = /^https?:\/\//.test(mediaUrl!) ? `\n\n🎟️ Tu código QR: ${mediaUrl}` : "";
+          return await this.connection!.sendMessage(targetJid, { text: `${message}${qrLink}` }, sendOptions);
+        }
+      };
+
       let response: any;
       try {
-        response = await this.connection.sendMessage(jid, messageContent, sendOptions);
-      } catch (mediaError) {
-        if (!messageContent.image) throw mediaError;
-        // Si falla la descarga/envío de la imagen del QR, enviar igual el texto con el link al QR
-        console.warn(`[Baileys] No se pudo enviar la imagen a ${jid} (${(mediaError as Error).message}). Se envía solo el texto con el link.`);
-        const qrLink = /^https?:\/\//.test(mediaUrl!) ? `\n\n🎟️ Tu código QR: ${mediaUrl}` : "";
-        response = await this.connection.sendMessage(jid, { text: `${message}${qrLink}` }, sendOptions);
+        response = await dispatchToJid(jid);
+      } catch (sendErr: any) {
+        if (sendErr?.message === "bad-request" && fallbackLid) {
+          console.warn(`[Baileys] bad-request en ${jid}; reintentando por LID (${fallbackLid})...`);
+          jid = fallbackLid;
+          response = await dispatchToJid(fallbackLid);
+        } else {
+          throw sendErr;
+        }
       }
       this.lastSendTimestamp = Date.now();
       this.lastSendByJid.set(jid, Date.now());

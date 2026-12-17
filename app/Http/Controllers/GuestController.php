@@ -1042,6 +1042,15 @@ class GuestController extends Controller
                 ]);
             }
             \Illuminate\Support\Facades\Log::warning('No se pudo enviar el WhatsApp: ' . ($result['error'] ?? ''));
+
+            // If the bot confirmed the phone is not registered on WhatsApp, tell the user directly
+            $decodedError = is_string($result['error'] ?? null) ? json_decode($result['error'], true) : null;
+            if (!empty($decodedError['detail']) && str_contains($decodedError['detail'], 'no está registrado en WhatsApp')) {
+                return response()->json([
+                    'message' => $decodedError['detail'],
+                    'guest' => $guest,
+                ], 422);
+            }
         } catch (\Throwable $e) {
             try {
                 \Illuminate\Support\Facades\Log::warning('Error enviando WhatsApp: ' . $e->getMessage());
