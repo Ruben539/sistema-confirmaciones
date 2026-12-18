@@ -46,12 +46,14 @@ class GuestCheckIn
         $people = collect([[
             'key' => 'holder',
             'name' => $guest->name,
+            'document_number' => $guest->document_number,
             'category' => null,
             'table_number' => $guest->table_number,
             'inside' => $inside > 0 && ($guest->holder_attended_at !== null || $guest->members->isEmpty()),
         ]])->concat($guest->members->map(fn ($member) => [
             'key' => (string) $member->id,
             'name' => $member->name,
+            'document_number' => $member->document_number,
             'category' => $member->category,
             'table_number' => $member->table_number ?: $guest->table_number,
             'inside' => $member->attended_at !== null,

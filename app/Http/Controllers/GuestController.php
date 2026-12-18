@@ -180,6 +180,7 @@ class GuestController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'required|string|max:50',
+            'document_number' => 'nullable|string|max:40',
             'category' => 'nullable|string|in:adult,youth,child,Adulto,Joven,Niño,Jóven',
             'table_number' => 'nullable|string|max:100',
             'adults' => 'nullable|integer|min:0|max:20',
@@ -188,6 +189,7 @@ class GuestController extends Controller
             'companions' => 'nullable|string|max:255',
             'members' => 'nullable|array|max:19',
             'members.*.name' => 'required|string|max:120',
+            'members.*.document_number' => 'nullable|string|max:40',
             'members.*.category' => 'nullable|in:adult,youth,child',
             'notes' => 'nullable|string',
         ]);
@@ -239,10 +241,13 @@ class GuestController extends Controller
         // Same naming rule as the seating plan; creates the table if it doesn't exist yet
         [$table] = Table::ensureExists($eventId, $validated['table_number'] ?? null, $adults + $youth + $children);
 
+        $documentNumber = trim((string) ($validated['document_number'] ?? ''));
+
         $guest = Guest::create([
             'event_id' => $eventId,
             'name' => trim($validated['name']),
             'phone' => $formattedPhone,
+            'document_number' => $documentNumber !== '' ? $documentNumber : null,
             'adults' => $adults,
             'youth' => $youth,
             'children' => $children,
@@ -279,6 +284,7 @@ class GuestController extends Controller
             'guests' => 'required|array',
             'guests.*.name' => 'required|string',
             'guests.*.phone' => 'required|string',
+            'guests.*.document_number' => 'nullable|string|max:40',
             'guests.*.category' => 'nullable|string',
             'guests.*.table_number' => 'nullable|string',
             'guests.*.companion_adults' => 'nullable|integer|min:0|max:20',
@@ -288,6 +294,7 @@ class GuestController extends Controller
             'guests.*.alt_phones.*' => 'string|max:50',
             'guests.*.members' => 'nullable|array|max:19',
             'guests.*.members.*.name' => 'required|string|max:120',
+            'guests.*.members.*.document_number' => 'nullable|string|max:40',
             'guests.*.members.*.category' => 'nullable|in:adult,youth,child',
             'guests.*.dietary_restrictions' => 'nullable|string',
             'guests.*.restricciones' => 'nullable|string',
@@ -370,6 +377,8 @@ class GuestController extends Controller
             $tableNumber = Table::normalizeName($item['table_number'] ?? null);
             $dietaryRestrictions = $dietary && trim($dietary) !== '' ? trim($dietary) : null;
             $notes = $item['notes'] ?? null;
+            $docNum = trim((string) ($item['document_number'] ?? ''));
+            $documentNumber = $docNum !== '' ? mb_substr($docNum, 0, 40) : null;
 
             // The invitation may already exist under one of its other numbers
             if (!isset($existingMap[$phoneKey])) {
@@ -412,6 +421,9 @@ class GuestController extends Controller
                 }
                 if ($companions !== null && $existingGuest->companions !== $companions) {
                     $updateFields['companions'] = $companions;
+                }
+                if ($documentNumber !== null && $existingGuest->document_number !== $documentNumber) {
+                    $updateFields['document_number'] = $documentNumber;
                 }
                 if (($hasCategory || $hasCompanionCounts) && ((int) $existingGuest->adults !== $adults || (int) $existingGuest->youth !== $youth || (int) $existingGuest->children !== $children)) {
                     $updateFields['adults'] = $adults;
@@ -471,6 +483,7 @@ class GuestController extends Controller
                 'event_id' => $eventId,
                 'name' => $name,
                 'phone' => $formattedPhone,
+                'document_number' => $documentNumber,
                 'adults' => $adults,
                 'youth' => $youth,
                 'children' => $children,
@@ -691,7 +704,7 @@ class GuestController extends Controller
                 $holder->{$field} = $other->{$field};
             }
         }
-        foreach (['dietary_restrictions', 'table_number', 'whatsapp_channel'] as $field) {
+        foreach (['document_number', 'dietary_restrictions', 'table_number', 'whatsapp_channel'] as $field) {
             if (empty($holder->{$field}) && !empty($other->{$field})) {
                 $holder->{$field} = $other->{$field};
             }
@@ -769,6 +782,7 @@ class GuestController extends Controller
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'phone' => 'sometimes|string|max:50',
+            'document_number' => 'sometimes|nullable|string|max:40',
             'alt_phones' => 'sometimes|nullable|array|max:5',
             'alt_phones.*' => 'nullable|string|max:50',
             'passes' => 'sometimes|integer|min:1',
@@ -826,6 +840,10 @@ class GuestController extends Controller
 
         if (isset($validated['phone'])) {
             $validated['phone'] = $this->formatParaguayPhone($validated['phone']);
+        }
+        if (array_key_exists('document_number', $validated)) {
+            $doc = trim((string) ($validated['document_number'] ?? ''));
+            $validated['document_number'] = $doc !== '' ? mb_substr($doc, 0, 40) : null;
         }
 
         if (array_key_exists('table_number', $validated)) {
@@ -1209,9 +1227,11 @@ class GuestController extends Controller
         }
         $places = max(1, (int) $guest->fresh()->passes) - 1;
         foreach (array_slice($members, 0, $places) as $i => $m) {
+            $memberDoc = trim((string) ($m['document_number'] ?? ''));
             $guest->members()->create([
                 'event_id' => $guest->event_id,
                 'name' => mb_substr(trim($m['name']), 0, 120),
+                'document_number' => $memberDoc !== '' ? mb_substr($memberDoc, 0, 40) : null,
                 'category' => $m['category'] ?? 'adult',
                 'position' => $i,
             ]);
@@ -1229,6 +1249,10 @@ class GuestController extends Controller
                 'category' => $data['category'] ?? 'adult',
                 'position' => $i,
             ];
+            if (array_key_exists('document_number', $data)) {
+                $doc = trim((string) ($data['document_number'] ?? ''));
+                $fields['document_number'] = $doc !== '' ? mb_substr($doc, 0, 40) : null;
+            }
             if (array_key_exists('table_number', $data)) {
                 $fields['table_number'] = Table::normalizeName($data['table_number']);
             }
@@ -1254,6 +1278,7 @@ class GuestController extends Controller
             'members' => 'present|array|max:19',
             'members.*.id' => 'nullable|integer',
             'members.*.name' => 'required|string|max:120',
+            'members.*.document_number' => 'nullable|string|max:40',
             'members.*.category' => 'nullable|in:adult,youth,child',
             'members.*.table_number' => 'nullable|string|max:100',
         ]);

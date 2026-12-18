@@ -14,6 +14,7 @@ class Guest extends Model
         'event_id',
         'name',
         'phone',
+        'document_number',
         'alt_phones',
         'whatsapp_lid',
         'passes',

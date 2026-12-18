@@ -34,7 +34,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
     const [parsedData, setParsedData] = useState([]);
     const [rawRows, setRawRows] = useState([]);
     const [headers, setHeaders] = useState([]);
-    const [mapping, setMapping] = useState({ name: '', last_name: '', phone: '', phone2: '', table_number: '', category: '', total_people: '', companion_adults: '', companion_children: '', companions: '', dietary: '', notes: '' });
+    const [mapping, setMapping] = useState({ name: '', last_name: '', document_number: '', phone: '', phone2: '', table_number: '', category: '', total_people: '', companion_adults: '', companion_children: '', companions: '', dietary: '', notes: '' });
     // How to read each list: the amount column as total or as companions, and rows without phone under a guest
     const [options, setOptions] = useState({ countMode: 'companions', joinOrphans: true, mergeSamePeople: true });
     // After importing a corrected list: guests already contacted whose number of people changed
@@ -199,7 +199,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                 setRawRows(fileRows);
 
                 // Auto-detect column mapping
-                const autoMapping = { name: '', last_name: '', phone: '', phone2: '', table_number: '', category: '', total_people: '', companion_adults: '', companion_children: '', companions: '', dietary: '', notes: '' };
+                const autoMapping = { name: '', last_name: '', document_number: '', phone: '', phone2: '', table_number: '', category: '', total_people: '', companion_adults: '', companion_children: '', companions: '', dietary: '', notes: '' };
 
                 fileHeaders.forEach((h, index) => {
                     const lower = h.toLowerCase();
@@ -230,7 +230,9 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                         autoMapping.last_name = h;
                         return;
                     }
-                    if (!autoMapping.name && (lower.includes('nombre') || lower.includes('name') || lower.includes('invitado'))) {
+                    if (!autoMapping.document_number && /(c[eé]dula|documento|dni|\bc\.?i\.?\b)/.test(lower)) {
+                        autoMapping.document_number = h;
+                    } else if (!autoMapping.name && (lower.includes('nombre') || lower.includes('name') || lower.includes('invitado'))) {
                         autoMapping.name = h;
                     } else if (!autoMapping.phone && (lower.includes('telefono') || lower.includes('teléfono') || lower.includes('celular') || lower.includes('phone') || lower.includes('whatsapp') || lower.includes('movil') || lower.includes('móvil'))) {
                         autoMapping.phone = h;
@@ -276,6 +278,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
     const buildParsedList = (currentHeaders, currentRows, currentMap, currentOptions = options, currentMerges = merges) => {
         const nameIdx = currentHeaders.indexOf(currentMap.name);
         const lastNameIdx = currentHeaders.indexOf(currentMap.last_name);
+        const documentIdx = currentHeaders.indexOf(currentMap.document_number);
         const phone2Idx = currentHeaders.indexOf(currentMap.phone2);
         const phoneIdx = currentHeaders.indexOf(currentMap.phone);
         const tableIdx = currentHeaders.indexOf(currentMap.table_number);
@@ -290,6 +293,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
         const list = currentRows.map((row, index) => {
             const lastName = lastNameIdx !== -1 ? String(row[lastNameIdx] || '').trim() : '';
             const rawName = cleanGuestName([nameIdx !== -1 ? String(row[nameIdx] || '').trim() : '', lastName].filter(Boolean).join(' '));
+            const documentVal = documentIdx !== -1 ? String(row[documentIdx] || '').trim() : '';
             let rawPhone = phoneIdx !== -1 ? String(row[phoneIdx] || '').trim() : '';
             
             // Clean phone number (remove spaces, hyphens)
@@ -346,6 +350,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                 id: index,
                 sheetRow: row.__r,
                 name: rawName,
+                document_number: documentVal,
                 phone: rawPhone,
                 table_number: tableVal,
                 adults: safeAdults,
@@ -392,7 +397,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
             const groupStart = row.sheetRow !== undefined ? groupStartOf(row.sheetRow) : undefined;
             if (groupStart !== undefined && holder && holder.sheetRow === groupStart) {
                 const category = row.children ? 'child' : row.youth ? 'youth' : 'adult';
-                holder.members.push({ name: row.name, category });
+                holder.members.push({ name: row.name, document_number: row.document_number || null, category });
                 const totalCoversGroup = totalGroups.some((m) => m.sr === groupStart);
                 // Their own amount when the row has one; otherwise one more person, unless the holder's total
                 // (merged over the group, or simply big enough) already counts them
@@ -412,7 +417,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                 const free = holder.hasTotal ? holder.passes - 1 - holder.members.length : Infinity;
                 if (free > 0) {
                     const category = row.children ? 'child' : row.youth ? 'youth' : 'adult';
-                    holder.members.push({ name: row.name, category });
+                    holder.members.push({ name: row.name, document_number: row.document_number || null, category });
                     if (!holder.hasTotal) {
                         // No total in the file: each row below adds a person to the invitation
                         if (category === 'child') holder.companion_children = (holder.companion_children || 0) + 1;
@@ -458,7 +463,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                 holder.companion_adults = Math.max(0, total - 1 - (holder.companion_children || 0));
                 holder.hasTotal = true;
                 if (!sameName && holder.members.length < total - 1) {
-                    holder.members.push({ name: row.name, category: row.children ? 'child' : row.youth ? 'youth' : 'adult' });
+                    holder.members.push({ name: row.name, document_number: row.document_number || null, category: row.children ? 'child' : row.youth ? 'youth' : 'adult' });
                 }
                 holder.members.push(...row.members.slice(0, Math.max(0, total - 1 - holder.members.length)));
                 row.isValid = false;
@@ -494,7 +499,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                     holder.hasTotal = true;
                     holder.altPhones = [...(holder.altPhones || []), other.phone, ...(other.altPhones || [])];
                     if (norm(other.name) !== norm(holder.name) && holder.members.length < total - 1) {
-                        holder.members.push({ name: other.name, category: other.children ? 'child' : other.youth ? 'youth' : 'adult' });
+                        holder.members.push({ name: other.name, document_number: other.document_number || null, category: other.children ? 'child' : other.youth ? 'youth' : 'adult' });
                     }
                     holder.members.push(...other.members.slice(0, Math.max(0, total - 1 - holder.members.length)));
                     other.isValid = false;
@@ -522,6 +527,7 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
         // The spreadsheet of what will be saved (re-built when the file, the columns or the options change)
         setSheetRows(list.filter((r) => r.isValid).map((g) => ({
             name: g.name,
+            document_number: g.document_number || '',
             phone: normalizePhone(g.phone),
             other_phones: (g.altPhones || []).map(normalizePhone).join(', '),
             table: g.table_number || '',
@@ -831,6 +837,18 @@ export default function ExcelUploadModal({ isOpen, onClose, event, eventId, curr
                                         <select
                                             value={mapping.last_name}
                                             onChange={(e) => handleMappingChange('last_name', e.target.value)}
+                                            className="w-full text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 font-medium"
+                                        >
+                                            <option value="">Ninguna</option>
+                                            {headers.map((h, i) => <option key={i} value={h}>{h}</option>)}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">Nro. de Cédula (CI)</label>
+                                        <select
+                                            value={mapping.document_number}
+                                            onChange={(e) => handleMappingChange('document_number', e.target.value)}
                                             className="w-full text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 font-medium"
                                         >
                                             <option value="">Ninguna</option>

@@ -326,7 +326,7 @@ function DoorStation({ event, guests, isEventActive, toast, onChanged }) {
                                             <span className="min-w-0">
                                                 <span className="block text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">{person.name}</span>
                                                 <span className="block text-[11px] text-stone-500">
-                                                    {[person.category && CATEGORY_LABELS[person.category], person.table_number].filter(Boolean).join(' · ') || '—'}
+                                                    {[person.document_number && `CI ${person.document_number}`, person.category && CATEGORY_LABELS[person.category], person.table_number].filter(Boolean).join(' · ') || '—'}
                                                 </span>
                                             </span>
                                             <span className="flex items-center gap-2 shrink-0">

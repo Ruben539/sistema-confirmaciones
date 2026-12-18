@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, Pencil, X, User, Phone, Users, FileText, Minus, Plus, Baby } from 'lucide-react';
+import { UserPlus, Pencil, X, User, Phone, Users, FileText, Minus, Plus, Baby, CreditCard } from 'lucide-react';
 import { apiFetch } from '../api';
 
 export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, onGuestAdded, onGuestUpdated }) {
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
+    const [documentNumber, setDocumentNumber] = useState('');
     // Other numbers of the same invitation (couple / family): recognized by the bot, messages go to the main one
     const [altPhones, setAltPhones] = useState('');
     const [tableNumber, setTableNumber] = useState('');
@@ -23,6 +24,7 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
         if (guestToEdit) {
             setName(guestToEdit.name || '');
             setPhone(guestToEdit.phone || '');
+            setDocumentNumber(guestToEdit.document_number || '');
             setAltPhones((guestToEdit.alt_phones || '').split(',').filter(Boolean).join(', '));
             setTableNumber(guestToEdit.table_number || '');
             setNotes(guestToEdit.notes || '');
@@ -33,13 +35,20 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
                 children: guestToEdit.children ?? 0,
             });
             setCompanions(guestToEdit.companions || '');
-            setMembers((guestToEdit.members || []).map((m) => ({ id: m.id, name: m.name, category: m.category, table_number: m.table_number })));
+            setMembers((guestToEdit.members || []).map((m) => ({
+                id: m.id,
+                name: m.name,
+                document_number: m.document_number || '',
+                category: m.category,
+                table_number: m.table_number,
+            })));
             setConfirmedPeople(['confirmed', 'attended'].includes(guestToEdit.status)
                 ? (guestToEdit.confirmed_passes || guestToEdit.passes || 1)
                 : null);
         } else {
             setName('');
             setPhone('');
+            setDocumentNumber('');
             setAltPhones('');
             setTableNumber('');
             setCounts({ adults: 1, youth: 0, children: 0 });
@@ -61,7 +70,7 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
         ...Array(counts.youth).fill('youth'),
         ...Array(counts.children).fill('child'),
     ].slice(1);
-    const memberRows = slotCategories.map((cat, i) => members[i] || { name: '', category: cat });
+    const memberRows = slotCategories.map((cat, i) => members[i] || { name: '', document_number: '', category: cat });
     const setMemberRow = (i, patch) => {
         setMembers(() => {
             const next = memberRows.map((m) => ({ ...m }));
@@ -97,6 +106,7 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
                 body: JSON.stringify({
                     name,
                     phone,
+                    document_number: documentNumber.trim() || null,
                     ...(isEditing ? { alt_phones: altPhones.split(/[,;/]/).map((p) => p.trim()).filter(Boolean) } : {}),
                     table_number: tableNumber,
                     adults,
@@ -116,7 +126,13 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
             });
 
             // Named companions: saved after the invitation (they need its id)
-            const named = memberRows.filter((m) => m.name.trim()).map((m) => ({ ...m, name: m.name.trim() }));
+            const named = memberRows
+                .filter((m) => m.name.trim())
+                .map((m) => ({
+                    ...m,
+                    name: m.name.trim(),
+                    document_number: (m.document_number || '').trim() || null,
+                }));
             const hadMembers = (guestToEdit?.members || []).length > 0;
             let savedGuest = json?.guest || (isEditing ? guestToEdit : null);
             if (ok && savedGuest?.id && (named.length > 0 || hadMembers)) {
@@ -132,7 +148,7 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
             if (ok) {
                 if (json) json.guest = savedGuest;
                 if (isEditing) {
-                    if (onGuestUpdated) onGuestUpdated(json?.guest || { ...guestToEdit, name, phone, table_number: tableNumber, adults, youth, children, companions, notes, passes });
+                    if (onGuestUpdated) onGuestUpdated(json?.guest || { ...guestToEdit, name, phone, document_number: documentNumber.trim() || null, table_number: tableNumber, adults, youth, children, companions, notes, passes });
                 } else {
                     if (onGuestAdded) onGuestAdded(json?.guest);
                 }
@@ -212,6 +228,20 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
                             />
                         </div>
 
+                        <div>
+                            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
+                                <CreditCard className="w-3.5 h-3.5 text-indigo-500" /> Nro. de Cédula (CI)
+                            </label>
+                            <input
+                                type="text"
+                                value={documentNumber}
+                                onChange={(e) => setDocumentNumber(e.target.value)}
+                                maxLength={40}
+                                className="w-full text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                                placeholder="ej: 4.567.890 (opcional)"
+                            />
+                        </div>
+
                         {guestToEdit && (
                             <div className="sm:col-span-2">
                                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Otros teléfonos de esta invitación (opcional)</label>
@@ -226,7 +256,7 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
                             </div>
                         )}
 
-                        <div>
+                        <div className="sm:col-span-2">
                             <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
                                 <FileText className="w-3.5 h-3.5 text-amber-500" /> Nº de Mesa (Recepción)
                             </label>
@@ -300,27 +330,35 @@ export default function AddGuestModal({ isOpen, onClose, eventId, guestToEdit, o
                         </p>
 
                         {totalPeople > 1 && (
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1">
-                                    <Baby className="w-3.5 h-3.5 text-teal-500" /> Nombres de acompañantes (Opcional)
+                                    <Baby className="w-3.5 h-3.5 text-teal-500" /> Acompañantes: nombre y cédula (Opcional)
                                 </label>
                                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                                    Con nombre, la recepción ve quién entra y en Mesas podés sentar a cada uno por separado.
+                                    Con nombre y cédula, la recepción identifica a cada asistente y en Mesas podés sentar a cada uno por separado.
                                 </p>
                                 {memberRows.map((m, i) => (
-                                    <div key={i} className="flex gap-2">
+                                    <div key={i} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                                         <input
                                             type="text"
                                             value={m.name}
                                             onChange={(e) => setMemberRow(i, { name: e.target.value })}
                                             maxLength={120}
-                                            className="flex-1 text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                                            className="sm:col-span-5 text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
                                             placeholder={`Acompañante ${i + 1}`}
+                                        />
+                                        <input
+                                            type="text"
+                                            value={m.document_number || ''}
+                                            onChange={(e) => setMemberRow(i, { document_number: e.target.value })}
+                                            maxLength={40}
+                                            className="sm:col-span-4 text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                                            placeholder="Cédula (CI)"
                                         />
                                         <select
                                             value={m.category || 'adult'}
                                             onChange={(e) => setMemberRow(i, { category: e.target.value })}
-                                            className="text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5"
+                                            className="sm:col-span-3 text-xs rounded-xl border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5"
                                         >
                                             <option value="adult">Adulto</option>
                                             <option value="youth">Joven</option>

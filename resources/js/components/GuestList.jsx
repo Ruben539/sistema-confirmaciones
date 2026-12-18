@@ -52,13 +52,19 @@ export default function GuestList({
 
     // Filter logic
     const filteredGuests = useMemo(() => {
+        const term = searchTerm.toLowerCase();
         return guests.filter(guest => {
             const matchesSearch =
-                guest.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                guest.name.toLowerCase().includes(term) ||
                 guest.phone.includes(searchTerm) ||
-                (guest.table_number && guest.table_number.toLowerCase().includes(searchTerm.toLowerCase())) ||
-                (guest.notes && guest.notes.toLowerCase().includes(searchTerm.toLowerCase())) ||
-                (guest.companions && guest.companions.toLowerCase().includes(searchTerm.toLowerCase()));
+                (guest.document_number && guest.document_number.toLowerCase().includes(term)) ||
+                (guest.table_number && guest.table_number.toLowerCase().includes(term)) ||
+                (guest.notes && guest.notes.toLowerCase().includes(term)) ||
+                (guest.companions && guest.companions.toLowerCase().includes(term)) ||
+                (Array.isArray(guest.members) && guest.members.some(m =>
+                    (m.name && m.name.toLowerCase().includes(term)) ||
+                    (m.document_number && m.document_number.toLowerCase().includes(term))
+                ));
 
             if (!matchesSearch) return false;
 
@@ -157,9 +163,20 @@ export default function GuestList({
             return isNaN(d.getTime()) ? String(iso) : d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
         };
 
+        const formatCompanions = (g) => {
+            if (Array.isArray(g.members) && g.members.length > 0) {
+                return g.members
+                    .filter(m => m.name)
+                    .map(m => m.document_number ? `${m.name} (CI: ${m.document_number})` : m.name)
+                    .join(', ');
+            }
+            return g.companions || '';
+        };
+
         const rows = sortedGuests.map((g, i) => ({
             'Nro': i + 1,
             'Nombre': g.name,
+            'Cédula (CI)': g.document_number || '',
             'Teléfono': g.phone || '',
             'Tipo': composition(g),
             'Personas invitadas': Math.max(1, (g.adults || 0) + (g.youth || 0) + (g.children || 0)),
@@ -167,7 +184,7 @@ export default function GuestList({
             'Personas confirmadas': ['confirmed', 'attended'].includes(g.status) ? (g.confirmed_passes || g.passes || 1) : 0,
             'Mesa': g.table_number || '',
             'Restricción alimentaria': g.dietary_restrictions || '',
-            'Acompañantes': g.companions || '',
+            'Acompañantes': formatCompanions(g),
             'Notas': g.notes || '',
             'Invitación por WhatsApp': g.whatsapp_status === 'sent' ? 'Enviada' : 'No enviada',
             'Ingresó al evento': g.status === 'attended' ? (formatTime(g.attended_at) || 'Sí') : '',
@@ -176,7 +193,7 @@ export default function GuestList({
         }));
 
         const sheet = XLSX.utils.json_to_sheet(rows);
-        sheet['!cols'] = [6, 30, 16, 20, 10, 20, 12, 14, 22, 26, 26, 14, 16, 12].map((wch) => ({ wch }));
+        sheet['!cols'] = [6, 30, 16, 16, 20, 10, 20, 12, 14, 22, 32, 26, 14, 16, 12].map((wch) => ({ wch }));
         sheet['!autofilter'] = { ref: sheet['!ref'] };
         const book = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(book, sheet, 'Invitados');
@@ -242,7 +259,7 @@ export default function GuestList({
                             setSearchTerm(e.target.value);
                             setCurrentPage(1);
                         }}
-                        placeholder="Buscar por nombre, teléfono, mesa o notas..."
+                        placeholder="Buscar por nombre, cédula, teléfono, mesa o notas..."
                         className="w-full text-xs rounded-2xl border border-stone-200/90 dark:border-zinc-700/80 bg-stone-50/80 dark:bg-zinc-900/70 text-stone-900 dark:text-white placeholder:text-stone-400 pl-10 pr-9 py-2.5 font-medium outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400 dark:focus:border-rose-500/60 transition-all"
                     />
                     {searchTerm && (
@@ -611,6 +628,11 @@ export default function GuestList({
                                             <div className="text-[11px] text-stone-500 dark:text-zinc-400 font-mono flex items-center gap-1.5 mt-0.5">
                                                 <span>{guest.phone}</span>
                                             </div>
+                                            {guest.document_number && (
+                                                <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-mono mt-0.5">
+                                                    CI: {guest.document_number}
+                                                </div>
+                                            )}
                                             {guest.alt_phones && (
                                                 <div
                                                     className="text-[11px] text-stone-400 font-mono mt-0.5"
@@ -626,13 +648,16 @@ export default function GuestList({
                                             {(() => {
                                                 let companionList = [];
                                                 if (guest.members && guest.members.length > 0) {
-                                                    companionList = guest.members.map(m => m.name).filter(Boolean);
+                                                    companionList = guest.members
+                                                        .filter(m => m.name)
+                                                        .map(m => ({ name: m.name, document_number: m.document_number || '' }));
                                                 }
                                                 if (companionList.length === 0 && guest.companions) {
                                                     companionList = guest.companions
                                                         .split(/[\n\r,;]+/)
                                                         .map(s => s.trim())
-                                                        .filter(Boolean);
+                                                        .filter(Boolean)
+                                                        .map(name => ({ name, document_number: '' }));
                                                 }
 
                                                 if (companionList.length === 0) {
@@ -644,15 +669,20 @@ export default function GuestList({
                                                 }
 
                                                 return (
-                                                    <div className="flex flex-wrap items-center gap-1.5 max-w-[260px]">
+                                                    <div className="flex flex-wrap items-center gap-1.5 max-w-[280px]">
                                                         {companionList.map((comp, idx) => (
                                                             <span
                                                                 key={idx}
                                                                 className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-zinc-800/90 text-stone-700 dark:text-zinc-200 border border-stone-200/70 dark:border-zinc-700/70"
-                                                                title={comp}
+                                                                title={comp.document_number ? `${comp.name} · CI: ${comp.document_number}` : comp.name}
                                                             >
                                                                 <User className="w-3 h-3 text-stone-400 shrink-0" />
-                                                                <span className="truncate max-w-[170px]">{comp}</span>
+                                                                <span className="truncate max-w-[160px]">{comp.name}</span>
+                                                                {comp.document_number && (
+                                                                    <span className="text-[10px] font-mono text-indigo-700 dark:text-indigo-300 shrink-0">
+                                                                        · CI {comp.document_number}
+                                                                    </span>
+                                                                )}
                                                             </span>
                                                         ))}
                                                     </div>

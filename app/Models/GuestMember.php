@@ -11,7 +11,7 @@ class GuestMember extends Model
 {
     public const CATEGORIES = ['adult', 'youth', 'child'];
 
-    protected $fillable = ['guest_id', 'event_id', 'name', 'category', 'table_number', 'attended_at', 'position'];
+    protected $fillable = ['guest_id', 'event_id', 'name', 'document_number', 'category', 'table_number', 'attended_at', 'position'];
 
     protected $casts = [
         'attended_at' => 'datetime',

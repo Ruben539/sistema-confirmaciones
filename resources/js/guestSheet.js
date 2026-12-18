@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
  */
 export const SHEET_COLUMNS = [
     { key: 'name', label: 'Nombre Completo', width: 230 },
+    { key: 'document_number', label: 'Nro. de Cédula (CI)', width: 150 },
     { key: 'phone', label: 'Teléfono (WhatsApp)', width: 270 },
     { key: 'other_phones', label: 'Otros Teléfonos', width: 170 },
     { key: 'table', label: 'Número de Mesa', width: 120 },
@@ -83,6 +84,7 @@ export const sheetRowToImport = (row, cleanName = (n) => n) => {
     return {
         name: cleanName(row.name),
         phone: row.phone,
+        document_number: String(row.document_number || '').trim() || null,
         table_number: row.table || '',
         category: row.category || null,
         companion_adults: Math.max(0, total - 1 - children),
