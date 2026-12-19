@@ -157,6 +157,7 @@ class EventController extends Controller
             'rsvp_fields.document' => 'nullable|boolean',
             'rsvp_fields.companions' => 'nullable|boolean',
             'rsvp_fields.bot_document' => 'nullable|boolean',
+            'rsvp_fields.bot_document_only' => 'nullable|boolean',
         ]);
 
         if (array_key_exists('rsvp_fields', $validated)) {
@@ -165,6 +166,9 @@ class EventController extends Controller
                 'companions' => (bool) ($validated['rsvp_fields']['companions'] ?? false),
                 'bot_document' => (bool) ($validated['rsvp_fields']['bot_document'] ?? false),
             ];
+            // "Only the ID number" is a variant of asking it by the bot
+            $validated['rsvp_fields']['bot_document_only'] = $validated['rsvp_fields']['bot_document']
+                && (bool) ($request->input('rsvp_fields.bot_document_only') ?? false);
         }
 
         // Only admin can reassign event ownership, change plan capacity, or toggle enablement/payment

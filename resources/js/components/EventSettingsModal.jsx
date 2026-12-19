@@ -20,7 +20,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
         whatsapp_channel: 'auto',
         user_id: '',
         digital_invitation_addon: false,
-        rsvp_fields: { document: false, companions: false, bot_document: false },
+        rsvp_fields: { document: false, companions: false, bot_document: false, bot_document_only: false },
     });
     const [templateTab, setTemplateTab] = useState('single'); // 'single' | 'group'
     const [planners, setPlanners] = useState([]);
@@ -54,6 +54,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                     document: Boolean(event.rsvp_fields?.document),
                     companions: Boolean(event.rsvp_fields?.companions),
                     bot_document: Boolean(event.rsvp_fields?.bot_document),
+                    bot_document_only: Boolean(event.rsvp_fields?.bot_document_only),
                 },
             });
             setCoverPreview(event.cover_photo_url || null);
@@ -507,7 +508,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                         <input
                                             type="checkbox"
                                             checked={Boolean(formData.rsvp_fields?.[key])}
-                                            onChange={(e) => setFormData({ ...formData, rsvp_fields: { ...formData.rsvp_fields, [key]: e.target.checked } })}
+                                            onChange={(e) => setFormData({ ...formData, rsvp_fields: { ...formData.rsvp_fields, [key]: e.target.checked, ...(key === 'bot_document' && !e.target.checked ? { bot_document_only: false } : {}) } })}
                                             className="mt-0.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
                                         />
                                         <span>
@@ -516,6 +517,20 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                         </span>
                                     </label>
                                 ))}
+                                {formData.rsvp_fields?.bot_document && (
+                                    <label className="flex items-start gap-2.5 cursor-pointer ml-6 pl-3 border-l-2 border-emerald-200 dark:border-emerald-800">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(formData.rsvp_fields?.bot_document_only)}
+                                            onChange={(e) => setFormData({ ...formData, rsvp_fields: { ...formData.rsvp_fields, bot_document_only: e.target.checked } })}
+                                            className="mt-0.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+                                        />
+                                        <span>
+                                            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 block">El bot solo recibe la cédula (la asistencia se confirma por otro medio)</span>
+                                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Para invitaciones con un enlace externo: el bot no pregunta asistencia, cantidad ni menú y solo habla de la cédula. Al registrarla (o si ya venía en el Excel) el chat automático termina: lo demás queda en «Mensajes» para responder a mano. No se envían recordatorios ni se cancelan pendientes al vencer el plazo.</span>
+                                        </span>
+                                    </label>
+                                )}
                             </div>
                             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                                 Las dos primeras se piden en la página de confirmación (el enlace de la invitación); la última, en el chat con el bot. Todo se guarda en la lista de invitados.

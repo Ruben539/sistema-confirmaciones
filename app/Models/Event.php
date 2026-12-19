@@ -226,6 +226,13 @@ class Event extends Model
         return (bool) (($this->rsvp_fields ?? [])[$field] ?? false);
     }
 
+    // The WhatsApp bot only takes the ID number and never handles attendance (confirmation happens elsewhere,
+    // e.g. an external invitation link). Digital invitation events have the bot off anyway.
+    public function botOnlyTakesDocument(): bool
+    {
+        return $this->asksOnRsvp('bot_document') && $this->asksOnRsvp('bot_document_only') && !$this->hasDigitalInvitation();
+    }
+
     // Fields that only exist for the Digital Invitation module
     public const DIGITAL_INVITATION_FIELDS = [
         'spotify_url', 'background_music_path', 'gift_settings', 'dress_code', 'dress_code_notes',

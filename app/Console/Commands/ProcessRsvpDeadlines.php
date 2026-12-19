@@ -29,6 +29,11 @@ class ProcessRsvpDeadlines extends Command
             if (!$event->isActive()) {
                 continue;
             }
+            // Attendance is confirmed elsewhere (the bot only takes the ID number): the system doesn't know who
+            // answered, so no "reply 1/2" reminders and no automatic decline of the "pending" ones
+            if ($event->botOnlyTakesDocument()) {
+                continue;
+            }
             $deadlineDate = $event->rsvpDeadline();
             if (!$deadlineDate) {
                 continue;

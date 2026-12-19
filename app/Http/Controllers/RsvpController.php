@@ -631,6 +631,9 @@ class RsvpController extends Controller
                 // Digital invitation events confirm on the web page: the bot never interacts with the guest on WhatsApp
                 $response = response()->json(['processed' => false, 'reason' => 'Digital invitation event: bot disabled']);
                 $this->needsPerson = true;
+            } elseif ($guest->event?->botOnlyTakesDocument()) {
+                // Confirmation happens elsewhere (e.g. an external invitation link): the bot only takes the ID number
+                $response = $this->replyDocumentOnly($guest, $guest->event, $message);
             } elseif ($message === '' && $mediaType !== '') {
                 $response = $this->replyToMediaOnly($guest, $guest->event, $mediaType);
             } else {
@@ -743,6 +746,51 @@ class RsvpController extends Controller
         $fillers = '(hola|buenas|buen d[ií]a|buenas (tardes|noches)|gracias|muchas|saludos|mi|el|la|es|nro|n[uú]mero|n[°º]|de|c[eé]dula|c\.?\s?i|documento|identidad|ac[aá]|aqu[ií]|ah[ií]|va|te|les|paso|mando|env[ií]o)';
         $text = preg_replace('/(?<![\p{L}])' . $fillers . '(?![\p{L}])/iu', ' ', $text);
         return trim(preg_replace('/[\s.,:;!¡?¿\-]+/u', ' ', $text));
+    }
+
+    /**
+     * Event where the bot only takes the guest's ID number (rsvp_fields.bot_document_only): it never asks or
+     * records attendance and only talks about the ID number. Any 5-8 digit number is taken (the guest was
+     * asked for it, e.g. "Ana Gómez 1234567"). Once the guest has an ID number (sent here or loaded from the
+     * Excel / panel) the automatic chat is over: nothing else is answered or changed, it all goes to the panel.
+     */
+    private function replyDocumentOnly(Guest $guest, Event $event, string $message): \Illuminate\Http\JsonResponse
+    {
+        $this->needsPerson = true;
+
+        if (!$event->isActive()) {
+            return response()->json(['processed' => false, 'reason' => 'Event is not active']);
+        }
+        if (trim((string) $guest->document_number) !== '') {
+            return response()->json(['processed' => false, 'reason' => 'Document-only bot: ID number already registered, chat finished']);
+        }
+
+        // A person of the organization is chatting with this guest: the bot stays out of it
+        $plannerChatting = \App\Models\GuestMessage::where('guest_id', $guest->id)
+            ->where('author', 'planner')
+            ->where('created_at', '>=', now()->subHours(2))
+            ->exists();
+
+        $document = self::documentFromText($message);
+        if ($document !== null) {
+            $guest->update(['document_number' => $document]);
+            $this->needsPerson = false;
+            return response()->json(array_filter([
+                'processed' => true,
+                'reason' => 'Document number saved (document-only bot)',
+                'reply' => $plannerChatting ? null : GuestMessages::documentOnlySaved($guest, $event, $document),
+            ]));
+        }
+
+        if ($plannerChatting || !\Illuminate\Support\Facades\Cache::add("doc_only_notice:{$guest->id}", true, now()->addDay())) {
+            return response()->json(['processed' => false, 'reason' => 'Document-only bot: left to the panel']);
+        }
+
+        return response()->json([
+            'processed' => false,
+            'reason' => 'Document-only bot: asked for the number',
+            'reply' => GuestMessages::documentOnlyNotice($guest, $event),
+        ]);
     }
 
     private function replyToDocument(Guest $guest, ?Event $event, string $message): \Illuminate\Http\JsonResponse
@@ -1163,8 +1211,9 @@ class RsvpController extends Controller
         }
 
         if ($isConfirm) {
-            $confAdults = $guest->adults > 0 ? $guest->adults : 1;
-            $confPasses = max(1, (int)$guest->adults + (int)$guest->youth + (int)$guest->children);
+            // 1 adult only for an invitation without composition: a youth-only invitation is 0 adults + 1 youth, not 2 people
+            $confAdults = ((int) $guest->adults + (int) $guest->youth + (int) $guest->children) > 0 ? (int) $guest->adults : 1;
+            $confPasses = max(1, (int) $guest->adults + (int) $guest->youth + (int) $guest->children);
 
             // Group invitation: the whole group is confirmed until they say how many ("sí, vamos 3" says it already)
             $people = $confPasses > 1 ? $this->headcountFrom($msgClean, $confPasses, false) : null;
@@ -1369,7 +1418,8 @@ class RsvpController extends Controller
                 ]);
             }
 
-            $confAdults = $guest->adults > 0 ? $guest->adults : 1;
+            // 1 adult only for an invitation without composition: a youth-only invitation is 0 adults + 1 youth, not 2 people
+            $confAdults = ((int) $guest->adults + (int) $guest->youth + (int) $guest->children) > 0 ? (int) $guest->adults : 1;
             $confPasses = max(1, (int) $guest->adults + (int) $guest->youth + (int) $guest->children);
 
             $validHeadcount = null;

@@ -257,6 +257,20 @@ class GuestMessages
         return $reply;
     }
 
+    // Bot that only takes the ID number (confirmation happens elsewhere): what this chat is for
+    public static function documentOnlyNotice(Guest $guest, Event $event): string
+    {
+        return "¡Hola, " . self::firstName($guest) . "! 😊 Por este chat solo recibimos tu *número de cédula* para la lista de ingreso: respondé solo con los números (ej: *1234567*)."
+            . "\n\nTu mensaje ya le llegó a la organización.";
+    }
+
+    // Bot that only takes the ID number: saved, and the automatic chat ends here
+    public static function documentOnlySaved(Guest $guest, Event $event, string $document): string
+    {
+        return "¡Gracias, " . self::firstName($guest) . "! Anotamos tu cédula *{$document}* ✅"
+            . self::automaticChatNote($event);
+    }
+
     public static function documentSaved(Guest $guest, Event $event, string $document): string
     {
         return "¡Gracias, " . self::firstName($guest) . "! Anotamos tu cédula *{$document}* ✅"

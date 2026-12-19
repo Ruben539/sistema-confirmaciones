@@ -1421,6 +1421,10 @@ class GuestController extends Controller
         $mode = $request->input('mode', 'invitation') === 'reminder' ? 'reminder' : 'invitation';
         $guestIds = $request->input('guest_ids');
 
+        if ($mode === 'reminder' && $event->botOnlyTakesDocument()) {
+            return response()->json(['message' => 'En este evento la asistencia se confirma por otro medio y el bot solo recibe la cédula: el recordatorio pediría responder 1 / 2 por WhatsApp, por eso no se envía.'], 422);
+        }
+
         if ($mode === 'reminder') {
             $deadline = $event->rsvpDeadline();
             if ($deadline && now()->greaterThan($deadline)) {

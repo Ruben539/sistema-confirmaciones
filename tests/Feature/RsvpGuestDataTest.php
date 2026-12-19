@@ -136,7 +136,13 @@ class RsvpGuestDataTest extends TestCase
             ->putJson("/api/event/{$guest->event_id}", ['rsvp_fields' => ['document' => true, 'companions' => false]])
             ->assertOk();
 
-        $this->assertSame(['document' => true, 'companions' => false, 'bot_document' => false], $guest->event->fresh()->rsvp_fields);
+        $this->assertSame(['document' => true, 'companions' => false, 'bot_document' => false, 'bot_document_only' => false], $guest->event->fresh()->rsvp_fields);
+
+        // "Only the ID number" needs the bot to ask it
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/event/{$guest->event_id}", ['rsvp_fields' => ['bot_document' => false, 'bot_document_only' => true]])
+            ->assertOk();
+        $this->assertFalse($guest->event->fresh()->rsvp_fields['bot_document_only']);
     }
 
     // ─── WhatsApp bot (events without digital invitation) ───
@@ -275,5 +281,85 @@ class RsvpGuestDataTest extends TestCase
         $guest = $this->makeBotGuest(false, ['token' => 'TOK-DATA-3']);
         $this->botSays('4567890');
         $this->assertNull($guest->fresh()->document_number);
+    }
+
+    public function test_youth_only_invitation_is_confirmed_as_one_person(): void
+    {
+        $guest = $this->makeBotGuest(false, ['adults' => 0, 'youth' => 1]);
+
+        $reply = $this->botSays('1')->json('reply');
+        $guest->refresh();
+        $this->assertSame(1, (int) $guest->confirmed_passes);
+        $this->assertSame(0, (int) $guest->confirmed_adults);
+        $this->assertSame(1, (int) $guest->confirmed_youth);
+        $this->assertStringNotContainsString('2 personas', $reply);
+    }
+
+    // ─── Bot that only takes the ID number (attendance confirmed elsewhere) ───
+
+    private function makeDocumentOnlyGuest(): Guest
+    {
+        $guest = $this->makeBotGuest(true, ['adults' => 0, 'youth' => 1, 'whatsapp_status' => 'sent']);
+        $guest->event->update(['rsvp_fields' => ['bot_document' => true, 'bot_document_only' => true]]);
+        return $guest;
+    }
+
+    public function test_document_only_bot_never_handles_attendance(): void
+    {
+        $guest = $this->makeDocumentOnlyGuest();
+
+        $reply = $this->botSays('1')->json('reply');
+        $this->assertStringContainsString('solo recibimos tu *número de cédula*', $reply);
+        $guest->refresh();
+        $this->assertSame('pending', $guest->status);
+        $this->assertTrue((bool) $guest->needs_reply);
+
+        // The notice goes once a day: then silence (the message stays in the panel)
+        $this->assertNull($this->botSays('ya confirmé en la página')->json('reply'));
+        $this->assertSame('pending', $guest->fresh()->status);
+    }
+
+    public function test_document_only_bot_saves_the_number_even_with_the_name(): void
+    {
+        $guest = $this->makeDocumentOnlyGuest();
+
+        $reply = $this->botSays('Nahiara Campuzano 5.123.456')->json('reply');
+        $this->assertStringContainsString('Anotamos tu cédula *5123456*', $reply);
+        $this->assertStringContainsString('finaliza acá', $reply);
+        $guest->refresh();
+        $this->assertSame('5123456', $guest->document_number);
+        $this->assertSame('pending', $guest->status);
+
+        // Already has it: the chat is over, nothing is answered or changed
+        $this->assertNull($this->botSays('gracias!')->json('reply'));
+        $this->assertNull($this->botSays('1')->json('reply'));
+        $this->assertNull($this->botSays('perdón, es 7654321')->json('reply'));
+        $guest->refresh();
+        $this->assertSame('5123456', $guest->document_number);
+        $this->assertSame('pending', $guest->status);
+        $this->assertTrue((bool) $guest->needs_reply);
+    }
+
+    public function test_document_only_bot_is_silent_when_the_excel_already_had_the_id_number(): void
+    {
+        $guest = $this->makeDocumentOnlyGuest();
+        $guest->update(['document_number' => '3333333']);
+
+        $this->assertNull($this->botSays('Hola! confirmo')->json('reply'));
+        $this->assertSame('3333333', $guest->fresh()->document_number);
+    }
+
+    public function test_document_only_event_gets_no_reminders_or_automatic_decline(): void
+    {
+        $guest = $this->makeDocumentOnlyGuest();
+        $guest->event->update(['rsvp_deadline_date' => now()->subDay()->toDateString()]);
+
+        $this->artisan('rsvp:process-deadlines')->assertSuccessful();
+        $this->assertSame('pending', $guest->fresh()->status);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/events/{$guest->event_id}/send-bulk-queue", ['mode' => 'reminder'])
+            ->assertStatus(422);
     }
 }
