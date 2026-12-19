@@ -34,6 +34,9 @@ import PublicDedicationPage from './components/PublicDedicationPage';
 import LiveBroadcastCamera from './pages/LiveBroadcastCamera';
 import GuestRsvp from './pages/GuestRsvp';
 import Login from './pages/Login';
+
+// How often the panel checks whether the active event changed (see EventChangesController)
+const LIVE_REFRESH_MS = 5000;
 import { FileSpreadsheet, Heart, Sparkles, Plus, Calendar, MapPin, ShieldCheck, UserCheck, Users, X } from 'lucide-react';
 
 function Dashboard({ user, onLogout }) {
@@ -72,18 +75,44 @@ function Dashboard({ user, onLogout }) {
     // Background bulk send of the active event (runs on the server: shown here even with the modal closed)
     const [bulkProgress, setBulkProgress] = useState(null);
     const [bulkTick, setBulkTick] = useState(0);
+    // Live refresh: one light request every few seconds says whether the guest list or the conversations of
+    // the active event changed (confirmations, ID numbers, check-ins, messages in or out); only then the
+    // screens reload. Paused while the tab is hidden, checked again as soon as it is visible.
+    const [messagesVersion, setMessagesVersion] = useState(null);
     useEffect(() => {
-        if (isHostess || !activeEvent?.id) {
+        if (!activeEvent?.id) {
             setUnreadMessages(0);
             return;
         }
-        const loadUnread = async () => {
-            const { ok, json } = await apiFetch(`/api/events/${activeEvent.id}/conversations`);
-            if (ok && json) setUnreadMessages(json.totals?.unread || 0);
+        const eventId = activeEvent.id;
+        let last = null;
+        let busy = false;
+        let stopped = false;
+        const check = async () => {
+            if (busy || document.hidden) return;
+            busy = true;
+            try {
+                const { ok, json } = await apiFetch(`/api/events/${eventId}/changes`);
+                if (stopped || !ok || !json) return;
+                if (last && json.guests !== last.guests) loadGuests(eventId);
+                if (!last || json.messages !== last.messages) setMessagesVersion(json.messages);
+                setUnreadMessages(isHostess ? 0 : (json.unread || 0));
+                last = json;
+            } catch (err) {
+                // Network hiccup: the next check tries again
+            } finally {
+                busy = false;
+            }
         };
-        loadUnread();
-        const timer = setInterval(loadUnread, 60000);
-        return () => clearInterval(timer);
+        check();
+        const timer = setInterval(check, LIVE_REFRESH_MS);
+        const onVisible = () => { if (!document.hidden) check(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, [activeEvent?.id, isHostess]);
     useEffect(() => {
         if (isHostess || !activeEvent?.id) {
@@ -614,9 +643,9 @@ function Dashboard({ user, onLogout }) {
                     ) : activeTab === 'ai-list' && !isHostess ? (
                         <AiListAssistant event={activeEvent} showToast={showToast} onImported={() => { setActiveTab('guests'); activeEvent && loadGuests(activeEvent.id); }} />
                     ) : activeTab === 'whatsapp' && !isHostess ? (
-                        <WhatsAppWeb event={activeEvent} guests={guests} user={user} showToast={showToast} />
+                        <WhatsAppWeb event={activeEvent} guests={guests} user={user} showToast={showToast} refreshKey={messagesVersion} />
                     ) : activeTab === 'messages' && !isHostess ? (
-                        <MessagesInbox event={activeEvent} user={user} showToast={showToast} onUnreadChange={setUnreadMessages} />
+                        <MessagesInbox event={activeEvent} user={user} showToast={showToast} onUnreadChange={setUnreadMessages} refreshKey={messagesVersion} />
                     ) : activeTab === 'hostesses' && (user?.role === 'admin' || user?.role === 'planner') ? (
                         <HostessesManagement user={user} events={events} showToast={showToast} />
                     ) : activeTab === 'planners' && user?.role === 'admin' ? (

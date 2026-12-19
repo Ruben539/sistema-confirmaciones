@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Send, ArrowLeft, Plus, X, Bot, Phone, Check, Pencil } from 'lucide-react';
 import { apiFetch } from '../api';
 
-const LIST_REFRESH_MS = 15000;
-const THREAD_REFRESH_MS = 6000;
 
 const STATUS = {
     confirmed: 'Confirmado',
@@ -54,7 +52,7 @@ function Avatar({ name, size = 40 }) {
  * wrote), read the whole conversation (bot, organization and guest) and answer. Messages go out from the
  * number each guest talks to.
  */
-export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
+export default function WhatsAppWeb({ event, guests = [], user, showToast, refreshKey }) {
     const isEventActive = event ? (event.is_active !== false) : true;
     const [chats, setChats] = useState([]);
     const [search, setSearch] = useState('');
@@ -91,17 +89,24 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast }) {
         setOpenId(null);
         setThread(null);
         loadChats();
-        const timer = setInterval(loadChats, LIST_REFRESH_MS);
-        return () => clearInterval(timer);
     }, [event?.id]);
 
     useEffect(() => {
         if (!openId) return;
         lastCountRef.current = 0;
         loadThread(openId);
-        const timer = setInterval(() => loadThread(openId), THREAD_REFRESH_MS);
-        return () => clearInterval(timer);
     }, [openId]);
+
+    // Live refresh: the panel says when the event's conversations changed (refreshKey), then chats and open chat reload
+    const firstRefreshRef = useRef(true);
+    useEffect(() => {
+        if (firstRefreshRef.current) {
+            firstRefreshRef.current = false;
+            return;
+        }
+        loadChats();
+        if (openId) loadThread(openId);
+    }, [refreshKey]);
 
     const chatIds = useMemo(() => new Set(chats.map((c) => c.guest_id)), [chats]);
     const q = search.trim().toLowerCase();

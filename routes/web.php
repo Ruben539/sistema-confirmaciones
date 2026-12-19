@@ -138,6 +138,8 @@ Route::prefix('api')->group(function () {
         Route::post('/events/{eventId}/send-bulk-queue', [GuestController::class, 'sendBulkQueue']);
         Route::post('/events/{eventId}/cancel-bulk-queue', [GuestController::class, 'cancelBulkQueue']);
         Route::get('/events/{eventId}/bulk-status', [GuestController::class, 'bulkStatus']);
+        // Live refresh of the panel: versions of the guest list and conversations (see EventChangesController)
+        Route::get('/events/{eventId}/changes', [\App\Http\Controllers\EventChangesController::class, 'show'])->middleware('throttle:120,1');
         Route::post('/events/{eventId}/send-corrections', [GuestController::class, 'sendCorrections']);
         Route::post('/events/{eventId}/send-count-correction', [GuestController::class, 'sendCountCorrection']);
         Route::post('/events/{eventId}/guests/merge', [GuestController::class, 'mergeGuests']);

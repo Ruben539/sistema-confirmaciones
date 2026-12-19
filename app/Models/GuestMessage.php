@@ -31,6 +31,8 @@ class GuestMessage extends Model
                 'user_id' => $userId,
                 'body' => mb_substr($text, 0, 4000),
             ]);
+            // The chat shows up in "Mensajes" / "WhatsApp" as soon as something is sent (invitation, reminder, QR)
+            Guest::whereKey($guest->id)->update(['last_message_at' => now()]);
         } catch (\Throwable $e) {
             // The conversation log must never break a send
         }

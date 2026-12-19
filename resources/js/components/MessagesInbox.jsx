@@ -2,8 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, Trash2, CheckCircle2, Bot, User, Search, ArrowLeft, Database, X, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../api';
 
-const REFRESH_MS = 20000;
-
 const STATUS = {
     confirmed: { label: 'Confirmado', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' },
     attended: { label: 'Ingresó', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' },
@@ -26,7 +24,7 @@ const formatBytes = (b) => (b > 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)}
  * "Mensajes": WhatsApp conversations of the selected event. Everything goes through the event's single
  * number, so the planner reads and answers here. The admin can delete messages to save space.
  */
-export default function MessagesInbox({ event, user, showToast, onUnreadChange }) {
+export default function MessagesInbox({ event, user, showToast, onUnreadChange, refreshKey }) {
     const isAdmin = user?.role === 'admin';
     const isEventActive = event ? (event.is_active !== false) : true;
     const [conversations, setConversations] = useState([]);
@@ -67,17 +65,23 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange }
         setOpenGuestId(null);
         setThread(null);
         loadList();
-        const timer = setInterval(loadList, REFRESH_MS);
-        return () => clearInterval(timer);
     }, [event?.id]);
 
-    // Keep the open conversation fresh too
     useEffect(() => {
         if (!openGuestId) return;
         loadThread(openGuestId);
-        const timer = setInterval(() => loadThread(openGuestId, { scroll: false }), REFRESH_MS);
-        return () => clearInterval(timer);
     }, [openGuestId]);
+
+    // Live refresh: the panel says when the event's conversations changed (refreshKey), then list and open chat reload
+    const firstRefreshRef = useRef(true);
+    useEffect(() => {
+        if (firstRefreshRef.current) {
+            firstRefreshRef.current = false;
+            return;
+        }
+        loadList();
+        if (openGuestId) loadThread(openGuestId, { scroll: false });
+    }, [refreshKey]);
 
     const openConversation = (guestId) => {
         setOpenGuestId(guestId);
