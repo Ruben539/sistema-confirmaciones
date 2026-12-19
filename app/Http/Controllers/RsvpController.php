@@ -68,7 +68,7 @@ class RsvpController extends Controller
         }
 
         return response()->json([
-            'guest' => $guest->fresh(),
+            'guest' => $this->guestForRsvpPage($guest),
             'event' => $event?->toPublicArray(),
             'is_expired' => $isExpired,
             'deadline_date' => $deadlineDateFormatted,
@@ -112,6 +112,11 @@ class RsvpController extends Controller
             'dietary_restrictions' => 'nullable|string',
             'notes' => 'nullable|string',
             'song_suggestion' => 'nullable|string|max:255',
+            'document_number' => 'nullable|string|max:40',
+            'members' => 'nullable|array|max:19',
+            'members.*.id' => 'nullable|integer',
+            'members.*.name' => 'nullable|string|max:120',
+            'members.*.document_number' => 'nullable|string|max:40',
         ]);
 
         $updateData = [
@@ -171,13 +176,30 @@ class RsvpController extends Controller
             $updateData['confirmed_passes'] = 0;
         }
 
+        // Data the event asks for when confirming (Configuración del Evento → datos a pedir al confirmar)
+        $members = null;
+        if ($validated['status'] === 'confirmed' && $event) {
+            [$docError, $document, $members] = $this->rsvpRequiredData($event, $validated, $updateData);
+            if ($docError) {
+                return response()->json(['message' => $docError], 422);
+            }
+            if ($document !== null) {
+                $updateData['document_number'] = $document;
+            }
+        }
+
         $updateData['conversation_state'] = 'completed';
         $updateData['pending_correction_from'] = null;
 
         $previousStatus = $guest->status;
         $previousPasses = (int) $guest->confirmed_passes;
 
-        $guest->update($updateData);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($guest, $updateData, $members) {
+            $guest->update($updateData);
+            if ($members !== null) {
+                $guest->saveMembers($members);
+            }
+        });
 
         if ($validated['status'] === 'confirmed') {
             EventMilestoneService::checkMilestone($guest->event_id);
@@ -194,8 +216,77 @@ class RsvpController extends Controller
 
         return response()->json([
             'message' => '¡Gracias! Ya recibimos tu respuesta 💛',
-            'guest' => $guest->fresh()
+            'guest' => $this->guestForRsvpPage($guest),
         ]);
+    }
+
+    // The guest as the confirmation page sees it: with the named companions (to show / complete their data)
+    private function guestForRsvpPage(Guest $guest): Guest
+    {
+        return $guest->fresh()->load(['members' => fn ($q) => $q->select('id', 'guest_id', 'name', 'document_number', 'category', 'position')]);
+    }
+
+    private const DOCUMENT_PATTERN = '/^[0-9A-Za-z][0-9A-Za-z.\-\s]{2,39}$/u';
+
+    /**
+     * Validates the data the event asks for when the guest confirms (see Event::asksOnRsvp).
+     * Returns [error message|null, holder's ID number|null, companions to save|null].
+     * Companion categories follow the confirmed counts (the holder counts as the first adult, or the first
+     * youth/child when no adult comes); children may leave their ID number blank.
+     */
+    private function rsvpRequiredData(Event $event, array $validated, array $updateData): array
+    {
+        $asksDocument = $event->asksOnRsvp('document');
+        $asksCompanions = $event->asksOnRsvp('companions');
+        $document = null;
+
+        $rawDocument = trim(preg_replace('/\s+/u', ' ', (string) ($validated['document_number'] ?? '')));
+        if ($rawDocument !== '') {
+            if (!preg_match(self::DOCUMENT_PATTERN, $rawDocument)) {
+                return ['Revisá tu número de cédula: solo números (y letras si es un documento extranjero).', null, null];
+            }
+            $document = $rawDocument;
+        } elseif ($asksDocument) {
+            return ['Ingresá tu número de cédula para confirmar.', null, null];
+        }
+
+        if (!$asksCompanions) {
+            return [null, $document, null];
+        }
+
+        $categories = array_merge(
+            array_fill(0, (int) $updateData['confirmed_adults'], 'adult'),
+            array_fill(0, (int) $updateData['confirmed_youth'], 'youth'),
+            array_fill(0, (int) $updateData['confirmed_children'], 'child'),
+        );
+        array_shift($categories); // the holder
+        $needed = max(0, (int) $updateData['confirmed_passes'] - 1);
+        $categories = array_slice(array_pad($categories, $needed, 'adult'), 0, $needed);
+
+        $sent = array_values($validated['members'] ?? []);
+        $members = [];
+        foreach ($categories as $i => $category) {
+            $name = trim(preg_replace('/\s+/u', ' ', (string) ($sent[$i]['name'] ?? '')));
+            $memberDoc = trim(preg_replace('/\s+/u', ' ', (string) ($sent[$i]['document_number'] ?? '')));
+            $n = $i + 1;
+            if ($name === '') {
+                return ["Completá el nombre del acompañante {$n}.", null, null];
+            }
+            if ($memberDoc !== '' && !preg_match(self::DOCUMENT_PATTERN, $memberDoc)) {
+                return ["Revisá la cédula del acompañante {$n} ({$name}).", null, null];
+            }
+            if ($memberDoc === '' && $asksDocument && $category !== 'child') {
+                return ["Ingresá la cédula del acompañante {$n} ({$name}).", null, null];
+            }
+            $members[] = [
+                'id' => $sent[$i]['id'] ?? null,
+                'name' => mb_substr($name, 0, 120),
+                'document_number' => $memberDoc,
+                'category' => $category,
+            ];
+        }
+
+        return [null, $document, $members];
     }
 
     private function sendWhatsAppQrPass(Guest $guest)
@@ -543,7 +634,9 @@ class RsvpController extends Controller
             } elseif ($message === '' && $mediaType !== '') {
                 $response = $this->replyToMediaOnly($guest, $guest->event, $mediaType);
             } else {
+                $stateBefore = $guest->status === 'pending' ? 'awaiting_attendance' : ($guest->conversation_state ?? 'awaiting_attendance');
                 $response = $this->replyToGuest($guest, $message);
+                $response = $this->askDocumentIfNeeded($guest, $stateBefore, $response);
             }
             $data = $response->getData(true);
             $botReply = $data['reply'] ?? null;
@@ -598,6 +691,93 @@ class RsvpController extends Controller
         } catch (\Throwable $e) {
             return $processGuest();
         }
+    }
+
+    // Clear "we can't go" phrases
+    private const STRONG_DECLINE_PATTERN = '/(no (voy|vamos) a (poder|ir|asistir|estar)|no (podre|podré|podremos|podria|podría|podriamos|podríamos) (ir|asistir|estar|acompa)|no poder (asistir|ir|estar|acompa)|no podemos (ir|asistir|estar)|(me|nos) es imposible|imposible (asistir|ir)|lamentablemente no|no (asistiremos|iremos|ire|iré)\b)/iu';
+
+    /**
+     * The bot just finished the confirmation (state went to 'completed' with the guest confirmed): if the
+     * event asks for the ID number by WhatsApp and the guest has none, the chat goes on to ask for it.
+     */
+    private function askDocumentIfNeeded(Guest $guest, string $stateBefore, \Illuminate\Http\JsonResponse $response): \Illuminate\Http\JsonResponse
+    {
+        $guest->refresh();
+        $data = $response->getData(true);
+        if (empty($data['reply'])
+            || in_array($stateBefore, ['completed', 'awaiting_document'], true) // already asked in this chat
+            || $guest->conversation_state !== 'completed'
+            || $guest->status !== 'confirmed'
+            || trim((string) $guest->document_number) !== ''
+            || !$guest->event?->asksOnRsvp('bot_document')) {
+            return $response;
+        }
+
+        $guest->update(['conversation_state' => 'awaiting_document']);
+        \Illuminate\Support\Facades\Cache::forget("document_ask:{$guest->id}");
+
+        $data['reply'] = GuestMessages::withoutChatEndNote($data['reply']) . "\n\n" . GuestMessages::documentQuestion();
+        $data['conversation_state'] = 'awaiting_document';
+        unset($data['guest']);
+        $response->setData($data);
+
+        return $response;
+    }
+
+    // ID number in a WhatsApp message: "1234567", "1.234.567", "CI 1234567" (5 to 8 digits; never a phone number)
+    public static function documentFromText(string $text): ?string
+    {
+        // "0981 123456" is one number (a phone), and so is "1 234 567"
+        $text = preg_replace('/(?<=\d)[\s\-]+(?=\d)/u', '', $text);
+        if (preg_match('/(?<![\d.])(\d{1,2}(?:\.\d{3}){2}|\d{3}\.\d{3}|\d{5,8})(?![\d.])/u', $text, $m)) {
+            return str_replace('.', '', $m[1]);
+        }
+        return null;
+    }
+
+    private function replyToDocument(Guest $guest, ?Event $event, string $message): \Illuminate\Http\JsonResponse
+    {
+        $document = self::documentFromText($message);
+        if ($document !== null) {
+            \Illuminate\Support\Facades\Cache::forget("document_ask:{$guest->id}");
+            $guest->update(['document_number' => $document, 'conversation_state' => 'completed']);
+            return response()->json([
+                'processed' => true,
+                'reason' => 'Document number saved',
+                'conversation_state' => 'completed',
+                'reply' => GuestMessages::documentSaved($guest, $event, $document),
+            ]);
+        }
+
+        // A question in the middle: answer with the event info and ask again (the planner sees it too)
+        if (str_contains($message, '?')) {
+            $this->needsPerson = true;
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Question in document state',
+                'reply' => GuestMessages::eventInfo($guest, $event) . "\n\n" . GuestMessages::documentQuestion(),
+            ]);
+        }
+
+        // Not understood: ask once more, then close the chat and leave it to the planner
+        if (\Illuminate\Support\Facades\Cache::add("document_ask:{$guest->id}", true, now()->addDays(2))) {
+            return response()->json([
+                'processed' => false,
+                'reason' => 'Document number not understood',
+                'reply' => GuestMessages::askDocumentAgain($guest),
+            ]);
+        }
+        \Illuminate\Support\Facades\Cache::forget("document_ask:{$guest->id}");
+        $guest->update(['conversation_state' => 'completed']);
+        $this->needsPerson = true;
+        $this->aiNote = 'No pasó su número de cédula por WhatsApp';
+
+        return response()->json([
+            'processed' => true,
+            'reason' => 'Document number not given',
+            'conversation_state' => 'completed',
+            'reply' => GuestMessages::documentSkipped($guest, $event),
+        ]);
     }
 
     // From this length a guest's WhatsApp message is treated as a personal note (saved and forwarded)
@@ -746,6 +926,13 @@ class RsvpController extends Controller
                     'reply' => GuestMessages::thanksAskMenuAgain($guest),
                 ]);
             }
+            if ($currentState === 'awaiting_document') {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Emoji-only reply in document state',
+                    'reply' => GuestMessages::askDocumentAgain($guest),
+                ]);
+            }
             if ($currentState === 'awaiting_count') {
                 return response()->json([
                     'processed' => false,
@@ -762,6 +949,16 @@ class RsvpController extends Controller
             }
             // On completed chats, stay silent for pure emoji reactions/acks
             return response()->json(['processed' => false, 'reason' => 'Emoji-only reply on completed chat']);
+        }
+
+        // Asking for the ID number (event with rsvp_fields.bot_document): handled here, never sent to OpenAI.
+        // A clear "we can't go" goes on to the normal flow as a new answer.
+        if ($currentState === 'awaiting_document') {
+            if (preg_match(self::STRONG_DECLINE_PATTERN, $msgClean)) {
+                $currentState = 'awaiting_attendance';
+            } else {
+                return $this->replyToDocument($guest, $event, $message);
+            }
         }
 
         // 1.5. Conversational AI (OpenAI): handles natural language replies, combined answers (e.g.
@@ -784,7 +981,7 @@ class RsvpController extends Controller
             $canChange = $guest->status !== 'attended' && (!$deadline || now()->lessThanOrEqualTo($deadline));
 
             // Detect decline or confirm intent for guests changing their mind
-            $strongDeclineCheck = (bool) preg_match('/(no (voy|vamos) a (poder|ir|asistir|estar)|no (podre|podré|podremos|podria|podría|podriamos|podríamos) (ir|asistir|estar|acompa)|no poder (asistir|ir|estar|acompa)|no podemos (ir|asistir|estar)|(me|nos) es imposible|imposible (asistir|ir)|lamentablemente no|no (asistiremos|iremos|ire|iré)\b)/iu', $msgClean);
+            $strongDeclineCheck = (bool) preg_match(self::STRONG_DECLINE_PATTERN, $msgClean);
             $isShortAnswerCheck = mb_strlen($msgClean) <= 15 && !preg_match('/^no s[eé]\b/u', $msgClean);
             $changeToNo = $strongDeclineCheck
                 || in_array($msgClean, ['2', '2️⃣', 'no', 'cancelar', 'rechazar', 'no podre', 'no podré', 'no voy', 'no asisto', 'no asistire', 'no asistiré'])
@@ -850,7 +1047,7 @@ class RsvpController extends Controller
         }
 
         // Clear "we can't go" phrases (valid in any state, even while asking the menu or how many)
-        $strongDecline = (bool) preg_match('/(no (voy|vamos) a (poder|ir|asistir|estar)|no (podre|podré|podremos|podria|podría|podriamos|podríamos) (ir|asistir|estar|acompa)|no poder (asistir|ir|estar|acompa)|no podemos (ir|asistir|estar)|(me|nos) es imposible|imposible (asistir|ir)|lamentablemente no|no (asistiremos|iremos|ire|iré)\b)/iu', $msgClean);
+        $strongDecline = (bool) preg_match(self::STRONG_DECLINE_PATTERN, $msgClean);
 
         // Group invitation just confirmed: how many are coming ("3", "todos", "somos 2"...)
         if ($currentState === 'awaiting_count' && !$strongDecline) {

@@ -4,7 +4,7 @@ import {
     Sun, Moon, Music, Disc, Gift, Copy, Check, ExternalLink, Camera, Film, Navigation, 
     Share2, Compass, Clock, Shirt, MessageSquare, Play, Pause, Volume2, VolumeX, Upload, 
     ChevronRight, Mail, MailOpen, Search, Loader2, Maximize2, Minimize2, ChevronDown,
-    Download, Car, Trophy, Award, HelpCircle, Layout
+    Download, Car, Trophy, Award, HelpCircle, Layout, IdCard, Users
 } from 'lucide-react';
 import { apiFetch } from '../api';
 import { buildThemeStyle, isAdvancedDesign, useInvitationFonts, formatInvitationDate, hexToRgba, getDefaultTrivia } from '../invitationTheme';
@@ -25,6 +25,9 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
     const [dietary, setDietary] = useState('');
     const [notes, setNotes] = useState('');
     const [songSuggestion, setSongSuggestion] = useState('');
+    // Data the event asks for when confirming (event.rsvp_fields): the guest's ID number and the companions'
+    const [documentNumber, setDocumentNumber] = useState('');
+    const [companionsData, setCompanionsData] = useState([]); // [{ id, name, document_number }]
 
     // Bank copy state
     const [copiedField, setCopiedField] = useState(null);
@@ -131,6 +134,12 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                     setDietary(json.guest.dietary_restrictions || '');
                     setNotes(json.guest.notes || '');
                     setSongSuggestion(json.guest.song_suggestion || '');
+                    setDocumentNumber(json.guest.document_number || '');
+                    setCompanionsData((json.guest.members || []).map(m => ({
+                        id: m.id,
+                        name: m.name || '',
+                        document_number: m.document_number || '',
+                    })));
                     setDedicationAuthor(json.guest.name || '');
                     setDjRequesterName(json.guest.name || '');
                     setTriviaPlayerName(json.guest.name || '');
@@ -248,6 +257,8 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                     dietary_restrictions: dietary,
                     notes,
                     song_suggestion: songSuggestion,
+                    ...(asksDocument ? { document_number: documentNumber } : {}),
+                    ...(asksCompanions && status === 'confirmed' ? { members: companionSlots.map((c, i) => ({ ...(companionsData[i] || {}), category: c })) } : {}),
                 })
             });
 
@@ -1090,6 +1101,25 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
     }
 
     const confirmedPasses = confirmedAdults + confirmedYouth + confirmedChildren;
+
+    // One row per confirmed companion (the holder is the first adult, or the first youth/child if no adult comes)
+    const rsvpFields = event?.rsvp_fields || {};
+    const asksDocument = Boolean(rsvpFields.document);
+    const asksCompanions = Boolean(rsvpFields.companions);
+    const companionSlots = [
+        ...Array(confirmedAdults).fill('adult'),
+        ...Array(confirmedYouth).fill('youth'),
+        ...Array(confirmedChildren).fill('child'),
+    ].slice(1);
+    const updateCompanion = (index, field, value) => {
+        setCompanionsData(prev => {
+            const next = [...prev];
+            while (next.length <= index) next.push({ name: '', document_number: '' });
+            next[index] = { ...next[index], [field]: value };
+            return next;
+        });
+    };
+    const companionLabel = { adult: 'Adulto', youth: 'Joven', child: 'Niño/a' };
 
     // Invitation Visual Theme & Styles
     const invitationStyles = event?.invitation_styles || {};
@@ -2278,6 +2308,71 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                                 </div>
                                             </div>
                                         </div>
+
+                                        {/* Guest data asked by the event (ID number / companions) */}
+                                        {(asksDocument || (asksCompanions && companionSlots.length > 0)) && (
+                                            <div className="space-y-3">
+                                                {asksDocument && (
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1.5">
+                                                            <IdCard className="w-3.5 h-3.5 text-sky-500" />
+                                                            Tu número de cédula *
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            required
+                                                            maxLength={40}
+                                                            value={documentNumber}
+                                                            onChange={(e) => setDocumentNumber(e.target.value)}
+                                                            placeholder="Ej: 1234567"
+                                                            className="w-full text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 font-medium outline-none"
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                {asksCompanions && companionSlots.length > 0 && (
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1.5">
+                                                            <Users className="w-3.5 h-3.5 text-sky-500" />
+                                                            Datos de tus acompañantes
+                                                        </label>
+                                                        <div className="space-y-2">
+                                                            {companionSlots.map((category, i) => {
+                                                                const companion = companionsData[i] || {};
+                                                                const docRequired = asksDocument && category !== 'child';
+                                                                return (
+                                                                    <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-xl bg-white/70 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-700">
+                                                                        <div className="sm:col-span-2 text-[11px] font-semibold text-zinc-500">
+                                                                            Acompañante {i + 1} · {companionLabel[category]}
+                                                                        </div>
+                                                                        <input
+                                                                            type="text"
+                                                                            required
+                                                                            maxLength={120}
+                                                                            value={companion.name || ''}
+                                                                            onChange={(e) => updateCompanion(i, 'name', e.target.value)}
+                                                                            placeholder="Nombre y apellido *"
+                                                                            className="w-full text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 font-medium outline-none"
+                                                                        />
+                                                                        <input
+                                                                            type="text"
+                                                                            inputMode="numeric"
+                                                                            required={docRequired}
+                                                                            maxLength={40}
+                                                                            value={companion.document_number || ''}
+                                                                            onChange={(e) => updateCompanion(i, 'document_number', e.target.value)}
+                                                                            placeholder={docRequired ? 'Cédula *' : 'Cédula (opcional)'}
+                                                                            className="w-full text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white p-3 font-medium outline-none"
+                                                                        />
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
 
                                         {/* Dietary Restrictions */}
                                         <div>

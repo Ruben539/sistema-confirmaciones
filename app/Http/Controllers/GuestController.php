@@ -259,7 +259,7 @@ class GuestController extends Controller
         ]);
 
         if (!empty($validated['members'])) {
-            $this->saveMembers($guest, $validated['members']);
+            $guest->saveMembers($validated['members']);
         } else {
             $this->membersFromText($guest);
         }
@@ -1238,35 +1238,6 @@ class GuestController extends Controller
         }
     }
 
-    // Replaces the named companions of an invitation (keeps table / check-in of the ones that stay)
-    private function saveMembers(Guest $guest, array $members): void
-    {
-        $keep = [];
-        foreach (array_values($members) as $i => $data) {
-            $fields = [
-                'event_id' => $guest->event_id,
-                'name' => trim($data['name']),
-                'category' => $data['category'] ?? 'adult',
-                'position' => $i,
-            ];
-            if (array_key_exists('document_number', $data)) {
-                $doc = trim((string) ($data['document_number'] ?? ''));
-                $fields['document_number'] = $doc !== '' ? mb_substr($doc, 0, 40) : null;
-            }
-            if (array_key_exists('table_number', $data)) {
-                $fields['table_number'] = Table::normalizeName($data['table_number']);
-            }
-            $member = !empty($data['id']) ? $guest->members()->whereKey($data['id'])->first() : null;
-            $member ? $member->update($fields) : ($member = $guest->members()->create($fields));
-            $keep[] = $member->id;
-        }
-        $guest->members()->whereNotIn('id', $keep ?: [0])->delete();
-
-        // The free text follows the names, so searches and exports show them
-        $names = $guest->members()->pluck('name')->implode(', ');
-        $guest->update(['companions' => $names !== '' ? mb_substr($names, 0, 255) : $guest->companions]);
-    }
-
     public function updateMembers(Request $request, $id)
     {
         $guest = Guest::with('event')->findOrFail($id);
@@ -1297,7 +1268,7 @@ class GuestController extends Controller
             }
         }
 
-        $this->saveMembers($guest, $validated['members']);
+        $guest->saveMembers($validated['members']);
 
         return response()->json(['message' => 'Acompañantes guardados.', 'guest' => $guest->fresh('members')]);
     }

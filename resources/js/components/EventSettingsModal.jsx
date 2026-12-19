@@ -20,6 +20,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
         whatsapp_channel: 'auto',
         user_id: '',
         digital_invitation_addon: false,
+        rsvp_fields: { document: false, companions: false, bot_document: false },
     });
     const [templateTab, setTemplateTab] = useState('single'); // 'single' | 'group'
     const [planners, setPlanners] = useState([]);
@@ -49,6 +50,11 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                 whatsapp_channel: event.whatsapp_channel || 'auto',
                 user_id: event.user_id || '',
                 digital_invitation_addon: Boolean(event.digital_invitation_addon),
+                rsvp_fields: {
+                    document: Boolean(event.rsvp_fields?.document),
+                    companions: Boolean(event.rsvp_fields?.companions),
+                    bot_document: Boolean(event.rsvp_fields?.bot_document),
+                },
             });
             setCoverPreview(event.cover_photo_url || null);
             setCoverPhotoFile(null);
@@ -485,6 +491,34 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                             </select>
                             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                                 Cada invitado sigue hablando siempre con el número que le escribió. Por el WhatsApp oficial llega primero un saludo con el botón «Ver invitación» y, al tocarlo, este mensaje.
+                            </p>
+                        </div>
+
+                        {/* Data the guest fills when confirming on the web page (saved in the guest list) */}
+                        <div className="pt-2">
+                            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Datos a pedir al confirmar asistencia</label>
+                            <div className="space-y-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
+                                {[
+                                    { key: 'document', label: 'Número de cédula del invitado', hint: 'Obligatorio para confirmar. Si también se piden los acompañantes, se pide la cédula de cada uno (en niños es opcional).' },
+                                    { key: 'companions', label: 'Nombre de cada acompañante', hint: 'Una fila por cada persona confirmada además del invitado.' },
+                                    { key: 'bot_document', label: 'Pedir la cédula por el bot de WhatsApp', hint: 'Para quienes confirman respondiendo al bot (eventos sin Invitación Digital): al terminar de confirmar, el bot le pide su número de cédula. Solo la del invitado.' },
+                                ].map(({ key, label, hint }) => (
+                                    <label key={key} className="flex items-start gap-2.5 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(formData.rsvp_fields?.[key])}
+                                            onChange={(e) => setFormData({ ...formData, rsvp_fields: { ...formData.rsvp_fields, [key]: e.target.checked } })}
+                                            className="mt-0.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+                                        />
+                                        <span>
+                                            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 block">{label}</span>
+                                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                                Las dos primeras se piden en la página de confirmación (el enlace de la invitación); la última, en el chat con el bot. Todo se guarda en la lista de invitados.
                             </p>
                         </div>
 

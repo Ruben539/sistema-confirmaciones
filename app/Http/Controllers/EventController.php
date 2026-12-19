@@ -153,7 +153,19 @@ class EventController extends Controller
             'features_enabled' => 'nullable',
             'dedications_require_approval' => 'nullable|boolean',
             'invitation_styles' => 'nullable',
+            'rsvp_fields' => 'nullable|array',
+            'rsvp_fields.document' => 'nullable|boolean',
+            'rsvp_fields.companions' => 'nullable|boolean',
+            'rsvp_fields.bot_document' => 'nullable|boolean',
         ]);
+
+        if (array_key_exists('rsvp_fields', $validated)) {
+            $validated['rsvp_fields'] = [
+                'document' => (bool) ($validated['rsvp_fields']['document'] ?? false),
+                'companions' => (bool) ($validated['rsvp_fields']['companions'] ?? false),
+                'bot_document' => (bool) ($validated['rsvp_fields']['bot_document'] ?? false),
+            ];
+        }
 
         // Only admin can reassign event ownership, change plan capacity, or toggle enablement/payment
         if ($user && $user->role !== 'admin') {
@@ -169,7 +181,7 @@ class EventController extends Controller
             foreach ([
                 'title', 'event_type', 'couple_names', 'event_date', 'location', 'message_template', 'message_template_single', 'whatsapp_channel', 'status',
                 'rsvp_deadline_days', 'rsvp_deadline_date', 'auto_decline_expired',
-                'reminder_interval_days', 'reminder_max_count',
+                'reminder_interval_days', 'reminder_max_count', 'rsvp_fields',
             ] as $adminOnlyField) {
                 unset($validated[$adminOnlyField]);
             }

@@ -94,6 +94,7 @@ class Event extends Model
         'dedications_require_approval', // Boolean: new dedications wait for approval before reaching the big screen
         'invitation_styles', // JSON: { preset, mode, primary_color, secondary_color, font_family, background_type, background_value, ... }
         'bracelet_mode', // 'none' | 'access': access bracelets for the door (see Bracelet::MODES)
+        'rsvp_fields', // JSON: { document, companions, bot_document } data asked when confirming (see asksOnRsvp)
     ];
 
     protected $casts = [
@@ -112,6 +113,7 @@ class Event extends Model
         'gift_settings' => 'array',
         'features_enabled' => 'array',
         'invitation_styles' => 'array',
+        'rsvp_fields' => 'array',
     ];
 
     protected $appends = ['contract', 'is_active', 'has_digital_invitation', 'rsvp_deadline_effective', 'cover_photo_url', 'background_music_url', 'google_drive_folder_url'];
@@ -210,7 +212,18 @@ class Event extends Model
             'public_code', 'title', 'couple_names', 'event_type', 'event_date', 'location',
             'cover_photo_url', 'background_music_url', 'spotify_url', 'gift_settings',
             'dress_code', 'dress_code_notes', 'welcome_message', 'features_enabled', 'invitation_styles',
+            'rsvp_fields',
         ]);
+    }
+
+    /**
+     * Data asked on the confirmation page (see rsvp_fields): 'document' = the guest's ID number (cédula),
+     * 'companions' = name and ID number of each confirmed companion, 'bot_document' = the WhatsApp bot asks
+     * for the guest's ID number after confirming (events without digital invitation).
+     */
+    public function asksOnRsvp(string $field): bool
+    {
+        return (bool) (($this->rsvp_fields ?? [])[$field] ?? false);
     }
 
     // Fields that only exist for the Digital Invitation module

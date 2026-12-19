@@ -234,6 +234,37 @@ class GuestMessages
             . "\n\nY para que la comida sea perfecta para vos: ¿tenés alguna restricción alimentaria? Contanos, o respondé *Ninguna*.";
     }
 
+    // Event with rsvp_fields.bot_document: last step of the bot conversation after confirming
+    public static function documentQuestion(): string
+    {
+        return "📋 Un último dato para la lista de ingreso: ¿nos pasás tu *número de cédula*? (solo los números, ej: *1234567*)";
+    }
+
+    public static function askDocumentAgain(Guest $guest): string
+    {
+        return "¡Perdón, " . self::firstName($guest) . "! 😊 No encontramos un número de cédula en tu mensaje.\n\n" . self::documentQuestion();
+    }
+
+    public static function documentSaved(Guest $guest, Event $event, string $document): string
+    {
+        return "¡Gracias, " . self::firstName($guest) . "! Anotamos tu cédula *{$document}* ✅"
+            . "\n\n¡Nos vemos en la fiesta! 🥂"
+            . self::automaticChatNote($event);
+    }
+
+    public static function documentSkipped(Guest $guest, Event $event): string
+    {
+        return "¡Sin problema, " . self::firstName($guest) . "! 😊 La organización te va a contactar para completar ese dato."
+            . "\n\n¡Nos vemos en la fiesta! 🥂"
+            . self::automaticChatNote($event);
+    }
+
+    // The bot is about to ask for the ID number: the reply must not say the chat ends here
+    public static function withoutChatEndNote(string $reply): string
+    {
+        return rtrim(preg_replace('/\n*🤖 _Este es un chat automático de confirmación y finaliza acá\._.*$/su', '', $reply));
+    }
+
     public static function menuSaved(Guest $guest, Event $event, ?string $diet): string
     {
         $name = self::firstName($guest);
@@ -354,6 +385,9 @@ class GuestMessages
         }
         if ($currentState === 'awaiting_dietary') {
             return $intro . "\n\n" . self::menuQuestion();
+        }
+        if ($currentState === 'awaiting_document') {
+            return $intro . "\n\n" . self::documentQuestion();
         }
         if ($currentState === 'completed') {
             return $intro . "\n\n" . self::contactLine($event);

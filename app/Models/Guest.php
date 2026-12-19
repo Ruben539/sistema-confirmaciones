@@ -222,6 +222,35 @@ class Guest extends Model
         return $this->hasMany(GuestMember::class)->orderBy('position')->orderBy('id');
     }
 
+    // Replaces the named companions of the invitation (keeps table / check-in of the ones that stay)
+    public function saveMembers(array $members): void
+    {
+        $keep = [];
+        foreach (array_values($members) as $i => $data) {
+            $fields = [
+                'event_id' => $this->event_id,
+                'name' => trim($data['name']),
+                'category' => $data['category'] ?? 'adult',
+                'position' => $i,
+            ];
+            if (array_key_exists('document_number', $data)) {
+                $doc = trim((string) ($data['document_number'] ?? ''));
+                $fields['document_number'] = $doc !== '' ? mb_substr($doc, 0, 40) : null;
+            }
+            if (array_key_exists('table_number', $data)) {
+                $fields['table_number'] = Table::normalizeName($data['table_number']);
+            }
+            $member = !empty($data['id']) ? $this->members()->whereKey($data['id'])->first() : null;
+            $member ? $member->update($fields) : ($member = $this->members()->create($fields));
+            $keep[] = $member->id;
+        }
+        $this->members()->whereNotIn('id', $keep ?: [0])->delete();
+
+        // The free text follows the names, so searches and exports show them
+        $names = $this->members()->pluck('name')->implode(', ');
+        $this->update(['companions' => $names !== '' ? mb_substr($names, 0, 255) : $this->companions]);
+    }
+
     // WhatsApp conversation (see ConversationController)
     public function messages()
     {
