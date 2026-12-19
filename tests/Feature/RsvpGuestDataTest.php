@@ -271,6 +271,24 @@ class RsvpGuestDataTest extends TestCase
         $this->assertSame('awaiting_dietary', $guest->fresh()->conversation_state);
     }
 
+    public function test_bot_saves_the_document_sent_with_the_guest_own_name(): void
+    {
+        $guest = $this->makeBotGuest(true, ['name' => 'Amira Sardi Benítez']);
+
+        $reply = $this->botSays('Amira Sardi 7527375')->json('reply');
+        $this->assertStringContainsString('Anotamos tu cédula *7527375*', $reply);
+        $this->assertSame('7527375', $guest->fresh()->document_number);
+        $this->assertSame('pending', $guest->fresh()->status);
+    }
+
+    public function test_bot_does_not_take_a_number_next_to_other_words(): void
+    {
+        $guest = $this->makeBotGuest(true, ['name' => 'Amira Sardi']);
+
+        $this->botSays('Mesa 7527375');
+        $this->assertNull($guest->fresh()->document_number);
+    }
+
     public function test_bot_ignores_other_numbers_and_events_without_the_option(): void
     {
         $guest = $this->makeBotGuest(true);

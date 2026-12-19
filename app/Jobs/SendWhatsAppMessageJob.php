@@ -206,10 +206,22 @@ class SendWhatsAppMessageJob implements ShouldQueue
         $message = WhatsAppMessage::build($guest, $this->messageMode, $channel === 'cloud');
         $result = WhatsAppGateway::sendInvitation($guest, $this->messageMode, $message, $mediaUrl, WhatsAppThrottle::sessionForEvent($guest->event), $channel);
 
+        // "Auto" event and the official API can't send invitations (template missing / not approved, invalid
+        // token...): not this guest's fault, it would fail for everyone. The official API is left aside for a
+        // while and the invitation goes back to the queue: the bot sends it now if it still has quota today,
+        // otherwise it waits for tomorrow's quota (never marked as rejected).
+        if (!$result['ok'] && $channel === 'cloud' && WhatsAppGateway::cloudSetupError($result)
+            && ($guest->event?->whatsapp_channel ?: 'auto') === 'auto') {
+            WhatsAppGateway::markCloudInvitationsDown((string) ($result['error'] ?? ''));
+            Log::info("WhatsApp Job: official API not available ({$result['error']}), {$guest->name} goes through the bot.");
+            $this->release(random_int(20, 60));
+            return;
+        }
+
         // "Auto" event and the bot is down / disconnected: send it through the official API instead of waiting
         if (!$result['ok'] && !empty($result['retry']) && empty($result['uncertain']) && $allowFallback
             && $channel === 'baileys' && !$guest->whatsapp_channel
-            && ($guest->event?->whatsapp_channel ?: 'auto') === 'auto' && WhatsAppGateway::cloudConfigured()) {
+            && ($guest->event?->whatsapp_channel ?: 'auto') === 'auto' && WhatsAppGateway::cloudInvitationsAvailable()) {
             Log::info("WhatsApp Job: bot unavailable, sending {$guest->name} through the official API.");
             $this->send($guest, WhatsAppThrottle::forChannel('cloud', $guest->event), 'cloud', false);
             return;

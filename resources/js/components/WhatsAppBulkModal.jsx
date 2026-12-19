@@ -460,9 +460,14 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
                                     <div className="h-full bg-emerald-600 transition-all" style={{ width: `${Math.round((bulkProgress.sent / Math.max(1, bulkProgress.total)) * 100)}%` }} />
                                 </div>
                             )}
+                            {bulkProgress?.worker_down && (
+                                <p className="text-rose-700 dark:text-rose-300 font-semibold">
+                                    ⚠️ El procesador de envíos no está funcionando en el servidor, por eso no sale ningún mensaje. Hay que iniciar el worker de colas (php artisan queue:work, idealmente con Supervisor).
+                                </p>
+                            )}
                             <p className="text-stone-600 dark:text-zinc-400">
                                 {bulkProgress?.waiting
-                                    || (bulkProgress?.next_at ? `Próximo envío a las ${new Date(bulkProgress.next_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} (pausa anti-bloqueo entre mensajes).` : null)
+                                    || (bulkProgress?.next_at && !bulkProgress?.worker_down ? `Próximo envío a las ${new Date(bulkProgress.next_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} (pausa anti-bloqueo entre mensajes).` : null)
                                     || bulkQueued?.message
                                     || 'Los mensajes salen de a uno, con pausas para proteger el número.'}
                             </p>

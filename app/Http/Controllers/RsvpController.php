@@ -738,6 +738,19 @@ class RsvpController extends Controller
         return null;
     }
 
+    // Every word left in the message is part of the guest's name ("Amira Sardi" for "Amira Sardi Benítez")
+    private static function isOwnName(Guest $guest, string $text): bool
+    {
+        $words = fn (string $t) => array_values(array_filter(
+            preg_split('/[^a-z]+/', mb_strtolower(\Illuminate\Support\Str::ascii($t))),
+            fn ($w) => strlen($w) >= 2
+        ));
+        $said = $words($text);
+        $name = $words((string) $guest->name);
+
+        return $said !== [] && $name !== [] && array_diff($said, $name) === [];
+    }
+
     // The message without the ID number and the words around it ("hola, mi cédula es 1.234.567, gracias" -> "")
     private static function withoutDocument(string $text): string
     {
@@ -981,7 +994,8 @@ class RsvpController extends Controller
         if ($currentState !== 'awaiting_document' && $event?->asksOnRsvp('bot_document')
             && ($document = self::documentFromText($message)) !== null) {
             $rest = self::withoutDocument($message);
-            $onlyDocument = !preg_match('/[\p{L}\p{N}]/u', $rest);
+            // "Amira Sardi 7527375": the number with the guest's own name is just the ID number too
+            $onlyDocument = !preg_match('/[\p{L}\p{N}]/u', $rest) || self::isOwnName($guest, $rest);
             if ($onlyDocument || preg_match('/c[eé]dula|\bc\.?\s?i\b|documento/iu', $message)) {
                 $guest->update(['document_number' => $document]);
                 if ($onlyDocument) {

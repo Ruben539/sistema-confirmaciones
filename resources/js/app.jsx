@@ -541,7 +541,8 @@ function Dashboard({ user, onLogout }) {
                     {bulkProgress?.active && !isWhatsAppModalOpen && (() => {
                         const label = { invitation: 'Enviando invitaciones', reminder: 'Enviando recordatorios', corrections: 'Enviando correcciones' }[bulkProgress.mode] || 'Enviando mensajes';
                         const next = bulkProgress.next_at ? new Date(bulkProgress.next_at) : null;
-                        const nextText = bulkProgress.waiting
+                        const nextText = (bulkProgress.worker_down ? '⚠️ El procesador de envíos no está funcionando en el servidor: no sale ningún mensaje.' : null)
+                            || bulkProgress.waiting
                             || (next ? `Próximo envío a las ${next.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} (pausa anti-bloqueo)` : 'Enviando ahora…');
                         return (
                             <div

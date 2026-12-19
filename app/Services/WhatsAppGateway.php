@@ -64,17 +64,75 @@ class WhatsAppGateway
      */
     public static function channelForInvitation(Guest $guest): string
     {
-        if ($guest->whatsapp_channel && ($guest->whatsapp_channel !== 'cloud' || self::cloudConfigured())) {
-            return $guest->whatsapp_channel;
-        }
         $mode = $guest->event?->whatsapp_channel ?: 'auto';
+        if ($guest->whatsapp_channel && ($guest->whatsapp_channel !== 'cloud' || self::cloudConfigured())) {
+            // Talks to the official number but it can't send invitations now: in "auto" events the bot writes
+            $officialDown = $guest->whatsapp_channel === 'cloud' && $mode === 'auto' && !self::cloudInvitationsAvailable();
+            if (!$officialDown) {
+                return $guest->whatsapp_channel;
+            }
+        }
+        // "Solo el WhatsApp oficial" was chosen on purpose: it never switches to the bot
         if ($mode === 'cloud' && self::cloudConfigured()) {
             return 'cloud';
         }
-        if ($mode === 'baileys' || !self::cloudConfigured()) {
+        if ($mode === 'baileys' || !self::cloudInvitationsAvailable()) {
             return 'baileys';
         }
         return self::baileysQuotaLeft() > 0 ? 'baileys' : 'cloud';
+    }
+
+    private const CLOUD_DOWN_KEY = 'wa:cloud:invitations_down';
+
+    /**
+     * The official API can send invitations: credentials and the invitation template set, and no setup
+     * error from Meta in the last hour (template missing / not approved / paused, invalid token...).
+     * Free text inside the 24 h window doesn't need a template: for that cloudConfigured() is enough.
+     */
+    public static function cloudInvitationsAvailable(): bool
+    {
+        return self::cloudConfigured()
+            && !empty(config('whatsapp.cloud.templates.invitation'))
+            && !Cache::has(self::CLOUD_DOWN_KEY);
+    }
+
+    // Why the official API is not sending invitations (null when it is)
+    public static function cloudInvitationsError(): ?string
+    {
+        if (!self::cloudConfigured()) {
+            return null;
+        }
+        if (empty(config('whatsapp.cloud.templates.invitation'))) {
+            return 'Plantilla de WhatsApp no configurada';
+        }
+        return Cache::get(self::CLOUD_DOWN_KEY);
+    }
+
+    /**
+     * A failure of the official API caused by its setup, not by the guest's number: the same error would
+     * come for every guest. Meta codes: 132000/132012 template parameters, 132001 template doesn't exist in
+     * that language, 132005/132007 template text, 132015/132016 template paused/disabled, 190 invalid or
+     * expired token, 10/200 missing permission, 131031 account locked.
+     */
+    public static function cloudSetupError(array $result): bool
+    {
+        if (!empty($result['ok'])) {
+            return false;
+        }
+        $error = (string) ($result['error'] ?? '');
+        if (str_contains($error, 'Plantilla de WhatsApp no configurada') || str_contains($error, 'Faltan WHATSAPP_CLOUD_')) {
+            return true;
+        }
+        return in_array((int) ($result['code'] ?? 0), [132000, 132001, 132005, 132007, 132012, 132015, 132016, 190, 10, 200, 131031], true);
+    }
+
+    // Stops using the official API for invitations for an hour (then it is tried again: maybe it was fixed)
+    public static function markCloudInvitationsDown(string $error): void
+    {
+        if (!Cache::has(self::CLOUD_DOWN_KEY)) {
+            Log::warning("[WhatsApp Cloud] No se pueden enviar invitaciones por el WhatsApp oficial ({$error}): por una hora se usa el bot.");
+        }
+        Cache::put(self::CLOUD_DOWN_KEY, mb_substr($error, 0, 255), now()->addHour());
     }
 
     // Invitations / reminders the bot can still send today (shared by all events: it is one number)

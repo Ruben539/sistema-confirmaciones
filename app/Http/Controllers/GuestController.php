@@ -1008,8 +1008,12 @@ class GuestController extends Controller
         $mode = $request->input('mode', 'invitation');
         $channel = \App\Services\WhatsAppGateway::channelForInvitation($guest);
         if ($channel === 'baileys' && \App\Services\WhatsAppGateway::baileysQuotaLeft() === 0) {
+            $officialError = \App\Services\WhatsAppGateway::cloudInvitationsError();
             return response()->json([
-                'message' => 'El bot ya envió hoy todas las invitaciones permitidas para proteger su número (' . config('whatsapp.baileys_daily_limit') . ' por día). Se puede enviar mañana o elegir el WhatsApp oficial en la configuración del evento.',
+                'message' => 'El bot ya envió hoy todas las invitaciones permitidas para proteger su número (' . config('whatsapp.baileys_daily_limit') . ' por día). '
+                    . ($officialError
+                        ? "El WhatsApp oficial no puede enviar invitaciones ({$officialError}): se puede enviar mañana por el bot o corregir la plantilla en Meta."
+                        : 'Se puede enviar mañana o elegir el WhatsApp oficial en la configuración del evento.'),
                 'guest' => $guest
             ], 429);
         }
@@ -1039,8 +1043,17 @@ class GuestController extends Controller
             }
         }
 
+        $retryWithBot = false;
         try {
             $result = \App\Services\WhatsAppGateway::sendInvitation($guest, $mode, $message, $mediaUrl, WhatsAppThrottle::sessionForEvent($event), $channel);
+
+            // "Auto" event and the official API can't send invitations (template missing / not approved,
+            // invalid token...): leave it aside for a while and send this one through the bot right away
+            if (!$result['ok'] && $channel === 'cloud' && \App\Services\WhatsAppGateway::cloudSetupError($result)
+                && ($event?->whatsapp_channel ?: 'auto') === 'auto' && !$request->attributes->get('bot_fallback')) {
+                \App\Services\WhatsAppGateway::markCloudInvitationsDown((string) ($result['error'] ?? ''));
+                $retryWithBot = true;
+            }
 
             if ($result['ok']) {
                 $throttle->recordSent();
@@ -1077,6 +1090,11 @@ class GuestController extends Controller
             }
         } finally {
             $lock?->release();
+        }
+
+        if ($retryWithBot) {
+            $request->attributes->set('bot_fallback', true);
+            return $this->sendWhatsAppApi($request, $id);
         }
 
         return response()->json([
@@ -1480,7 +1498,7 @@ class GuestController extends Controller
 
         // How many can go out today, by the event's channel (the bot's safe quota and/or the official limit)
         $channelMode = $event->whatsapp_channel ?: 'auto';
-        $cloudOk = \App\Services\WhatsAppGateway::cloudConfigured();
+        $cloudOk = \App\Services\WhatsAppGateway::cloudInvitationsAvailable();
         $botLeft = \App\Services\WhatsAppGateway::baileysQuotaLeft();
         $cloudLeft = $cloudOk ? max(0, config('whatsapp.cloud_daily_limit') - WhatsAppThrottle::forChannel('cloud', $event)->sentToday()) : 0;
         $remainingToday = match (true) {
@@ -1617,7 +1635,7 @@ class GuestController extends Controller
         $waiting = null;
         if ($left > 0) {
             // Corrections / passes go to guests who already talk to us: the first-message quota doesn't apply
-            if ($bulk['mode'] !== 'corrections' && !\App\Services\WhatsAppGateway::cloudConfigured() && \App\Services\WhatsAppGateway::baileysQuotaLeft() === 0) {
+            if ($bulk['mode'] !== 'corrections' && !\App\Services\WhatsAppGateway::cloudInvitationsAvailable() && \App\Services\WhatsAppGateway::baileysQuotaLeft() === 0) {
                 $waiting = 'Se alcanzó el cupo diario del bot: sigue mañana.';
             }
         }
@@ -1631,10 +1649,21 @@ class GuestController extends Controller
             $nextAt = $next && $next > $now->timestamp ? \Carbon\Carbon::createFromTimestamp($next)->toIso8601String() : null;
         }
 
+        // Messages that should have gone out more than 2 minutes ago and nobody took: the queue worker
+        // (php artisan queue:work) is not running on the server, so nothing is being sent
+        $workerDown = false;
+        if ($left > 0 && config('queue.default') === 'database') {
+            $workerDown = \Illuminate\Support\Facades\DB::table(config('queue.connections.database.table', 'jobs'))
+                ->whereNull('reserved_at')
+                ->where('available_at', '<=', $now->copy()->subMinutes(2)->timestamp)
+                ->exists();
+        }
+
         return [
             'active' => $left > 0,
             'percent' => $total ? (int) round(($sent + $failed + $skipped) * 100 / $total) : 0,
             'next_at' => $nextAt,
+            'worker_down' => $workerDown,
             'mode' => $bulk['mode'],
             'total' => $total,
             'sent' => $sent,
