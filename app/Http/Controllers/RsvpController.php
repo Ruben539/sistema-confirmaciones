@@ -735,6 +735,16 @@ class RsvpController extends Controller
         return null;
     }
 
+    // The message without the ID number and the words around it ("hola, mi cédula es 1.234.567, gracias" -> "")
+    private static function withoutDocument(string $text): string
+    {
+        $text = preg_replace('/(?<=\d)[\s\-]+(?=\d)/u', '', $text);
+        $text = preg_replace('/(?<![\d.])(\d{1,2}(?:\.\d{3}){2}|\d{3}\.\d{3}|\d{5,8})(?![\d.])/u', ' ', $text);
+        $fillers = '(hola|buenas|buen d[ií]a|buenas (tardes|noches)|gracias|muchas|saludos|mi|el|la|es|nro|n[uú]mero|n[°º]|de|c[eé]dula|c\.?\s?i|documento|identidad|ac[aá]|aqu[ií]|ah[ií]|va|te|les|paso|mando|env[ií]o)';
+        $text = preg_replace('/(?<![\p{L}])' . $fillers . '(?![\p{L}])/iu', ' ', $text);
+        return trim(preg_replace('/[\s.,:;!¡?¿\-]+/u', ' ', $text));
+    }
+
     private function replyToDocument(Guest $guest, ?Event $event, string $message): \Illuminate\Http\JsonResponse
     {
         $document = self::documentFromText($message);
@@ -915,6 +925,28 @@ class RsvpController extends Controller
         // A guest with pending status is always awaiting attendance, even if state was completed earlier
         if ($guest->status === 'pending') {
             $currentState = 'awaiting_attendance';
+        }
+
+        // ID number sent at any point (event with rsvp_fields.bot_document, e.g. asked in the invitation
+        // text): saved in the guest's cédula. Only when the message is just the number or says it is a
+        // cédula, so amounts or other numbers are never taken; the number is never sent to OpenAI.
+        if ($currentState !== 'awaiting_document' && $event?->asksOnRsvp('bot_document')
+            && ($document = self::documentFromText($message)) !== null) {
+            $rest = self::withoutDocument($message);
+            $onlyDocument = !preg_match('/[\p{L}\p{N}]/u', $rest);
+            if ($onlyDocument || preg_match('/c[eé]dula|\bc\.?\s?i\b|documento/iu', $message)) {
+                $guest->update(['document_number' => $document]);
+                if ($onlyDocument) {
+                    return response()->json([
+                        'processed' => true,
+                        'reason' => 'Document number saved',
+                        'reply' => GuestMessages::documentReceived($guest, $document, $currentState),
+                    ]);
+                }
+                // "Mi cédula es 1234567 y confirmo": the rest of the message follows the normal flow
+                $message = $rest;
+                $msgClean = mb_strtolower(trim($rest));
+            }
         }
 
         // Pure emojis / punctuation without letters or numbers (e.g. "🙌", "👍", "...")
@@ -1742,7 +1774,7 @@ class RsvpController extends Controller
     private function linkGuestByWhatsappLid(string $lid, string $message)
     {
         $phoneDigits = preg_replace('/[^\d]/', '', $message);
-        $looksLikePhone = preg_match('/^[\d\s\+\-\(\)\.]+$/', $message) && strlen($phoneDigits) >= 8 && strlen($phoneDigits) <= 15;
+        $looksLikePhone = preg_match('/^[\d\s\+\-\(\)\.]+$/', $message) && strlen($phoneDigits) >= 9 && strlen($phoneDigits) <= 15; // 8 or less: an ID number, not a phone
 
         if ($looksLikePhone) {
             $guest = $this->findGuestByPhone($phoneDigits);

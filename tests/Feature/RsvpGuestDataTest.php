@@ -232,4 +232,48 @@ class RsvpGuestDataTest extends TestCase
         $this->assertNull($read('595981123456'));
         $this->assertNull($read('somos 3'));
     }
+
+    public function test_bot_saves_the_document_sent_at_any_moment(): void
+    {
+        // The invitation text asks for the ID number (confirmation happens elsewhere): guest still pending
+        $guest = $this->makeBotGuest(true);
+
+        $reply = $this->botSays('Hola! mi cédula es 4.567.890, gracias')->json('reply');
+        $this->assertStringContainsString('Anotamos tu cédula *4567890*', $reply);
+        $guest->refresh();
+        $this->assertSame('4567890', $guest->document_number);
+        $this->assertSame('pending', $guest->status);
+
+        // A correction replaces it
+        $this->botSays('1234567');
+        $this->assertSame('1234567', $guest->fresh()->document_number);
+    }
+
+    public function test_bot_saves_the_document_and_keeps_the_rest_of_the_message(): void
+    {
+        $guest = $this->makeBotGuest(true);
+
+        $this->botSays('Confirmo, mi CI es 3456789');
+        $guest->refresh();
+        $this->assertSame('3456789', $guest->document_number);
+        $this->assertSame('confirmed', $guest->status);
+
+        // Asking the menu: the cédula is thanked and the menu asked again
+        $reply = $this->botSays('7654321')->json('reply');
+        $this->assertStringContainsString('Anotamos tu cédula', $reply);
+        $this->assertStringContainsString('restricción', $reply);
+        $this->assertSame('awaiting_dietary', $guest->fresh()->conversation_state);
+    }
+
+    public function test_bot_ignores_other_numbers_and_events_without_the_option(): void
+    {
+        $guest = $this->makeBotGuest(true);
+        $this->botSays('ya te transferí 500000 para el regalo');
+        $this->assertNull($guest->fresh()->document_number);
+
+        Guest::query()->delete();
+        $guest = $this->makeBotGuest(false, ['token' => 'TOK-DATA-3']);
+        $this->botSays('4567890');
+        $this->assertNull($guest->fresh()->document_number);
+    }
 }

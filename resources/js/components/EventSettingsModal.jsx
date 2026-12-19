@@ -501,7 +501,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                 {[
                                     { key: 'document', label: 'Número de cédula del invitado', hint: 'Obligatorio para confirmar. Si también se piden los acompañantes, se pide la cédula de cada uno (en niños es opcional).' },
                                     { key: 'companions', label: 'Nombre de cada acompañante', hint: 'Una fila por cada persona confirmada además del invitado.' },
-                                    { key: 'bot_document', label: 'Pedir la cédula por el bot de WhatsApp', hint: 'Para quienes confirman respondiendo al bot (eventos sin Invitación Digital): al terminar de confirmar, el bot le pide su número de cédula. Solo la del invitado.' },
+                                    { key: 'bot_document', label: 'Pedir la cédula por el bot de WhatsApp', hint: 'Si el invitado manda su cédula por WhatsApp en cualquier momento, el bot la guarda (podés pedirla en el texto de la invitación). Si confirma respondiendo al bot, además se la pide al terminar. Solo la del invitado; no aplica con Invitación Digital.' },
                                 ].map(({ key, label, hint }) => (
                                     <label key={key} className="flex items-start gap-2.5 cursor-pointer">
                                         <input

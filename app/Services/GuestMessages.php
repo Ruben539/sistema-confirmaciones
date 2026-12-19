@@ -245,6 +245,18 @@ class GuestMessages
         return "¡Perdón, " . self::firstName($guest) . "! 😊 No encontramos un número de cédula en tu mensaje.\n\n" . self::documentQuestion();
     }
 
+    // ID number sent at any point of the chat (e.g. asked in the invitation text): thanks + the pending step
+    public static function documentReceived(Guest $guest, string $document, string $currentState): string
+    {
+        $reply = "¡Gracias, " . self::firstName($guest) . "! Anotamos tu cédula *{$document}* ✅";
+        if ($currentState === 'awaiting_count') {
+            $reply .= "\n\n" . self::headcountQuestion(max(1, (int) $guest->passes));
+        } elseif ($currentState === 'awaiting_dietary') {
+            $reply .= "\n\n" . self::menuQuestion();
+        }
+        return $reply;
+    }
+
     public static function documentSaved(Guest $guest, Event $event, string $document): string
     {
         return "¡Gracias, " . self::firstName($guest) . "! Anotamos tu cédula *{$document}* ✅"
