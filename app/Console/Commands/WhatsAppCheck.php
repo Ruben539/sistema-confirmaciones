@@ -3,27 +3,20 @@
 namespace App\Console\Commands;
 
 use App\Services\WhatsAppGateway;
+use App\Services\WhatsAppTemplates;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Checks the WhatsApp Cloud API setup against Meta without sending anything (unless --send is given):
- * credentials format, token validity, phone number status, webhook subscription and that every
- * template configured in the .env exists in the configured language with what WhatsAppGateway sends.
+ * credentials format, token validity, phone number status, webhook subscription and which approved
+ * template the system picks for each action (and why the others don't fit).
  * Never prints the token or the app secret.
  */
 class WhatsAppCheck extends Command
 {
     protected $signature = 'whatsapp:check {--send= : Número (con código de país) al que enviar un aviso de prueba con la plantilla "notice"}';
     protected $description = 'Verifica la conexión con la API oficial de WhatsApp (Meta) y las plantillas configuradas';
-
-    // What WhatsAppGateway sends for each template: body variables, quick-reply buttons, image header
-    private const EXPECTED = [
-        'invitation' => ['params' => 2, 'quick_replies' => 2, 'image_header' => false],
-        'reminder' => ['params' => 3, 'quick_replies' => 2, 'image_header' => false],
-        'pass' => ['params' => 3, 'quick_replies' => 0, 'image_header' => true],
-        'notice' => ['params' => 2, 'quick_replies' => 0, 'image_header' => false],
-    ];
 
     private int $errors = 0;
 
@@ -99,8 +92,8 @@ class WhatsAppCheck extends Command
             $this->line('     URL del webhook en Meta (debe ser esta): ' . rtrim(config('app.url'), '/') . '/api/whatsapp/webhook');
 
             $this->newLine();
-            $this->info('5) Plantillas (idioma configurado: ' . $cfg['language'] . ')');
-            $this->checkTemplates($http, $base, $waba, $cfg);
+            $this->info('5) Plantillas (se eligen solas de las aprobadas en Meta)');
+            $this->checkTemplates();
         }
 
         if ($to = $this->option('send')) {
@@ -148,54 +141,55 @@ class WhatsAppCheck extends Command
         $this->line('     WHATSAPP_DRIVER=' . config('whatsapp.driver') . ' · WHATSAPP_BAILEYS_DAILY_LIMIT=' . config('whatsapp.baileys_daily_limit'));
     }
 
-    private function checkTemplates(\Closure $http, string $base, string $waba, array $cfg): void
+    private function checkTemplates(): void
     {
-        $res = $http()->get("$base/$waba/message_templates", ['fields' => 'name,language,status,category,components', 'limit' => 200]);
-        if ($res->failed()) {
-            $this->fail_('No se pudieron leer las plantillas: ' . $this->metaError($res));
+        WhatsAppTemplates::forget();
+        $all = WhatsAppTemplates::all(true);
+        if ($all === null) {
+            $this->fail_('No se pudieron leer las plantillas de Meta');
             return;
         }
-        $all = collect($res->json('data', []));
+        $all = collect($all);
+        $used = [];
 
-        foreach (self::EXPECTED as $key => $expected) {
-            $name = $cfg['templates'][$key] ?? null;
-            $this->line("   • $key → " . ($name ?: '(sin configurar)'));
-            if (!$name) {
-                $this->fail_("WHATSAPP_TPL_" . strtoupper($key) . ' vacío', 5);
+        foreach (WhatsAppTemplates::ACTIONS as $action => $spec) {
+            $tpl = WhatsAppTemplates::resolve($action);
+            $override = config("whatsapp.cloud.templates.{$action}");
+            $this->line("   • {$spec['label']}");
+            if ($tpl) {
+                $used[] = "{$tpl['name']}:{$tpl['language']}";
+                $this->ok("{$tpl['name']} ({$tpl['language']}, variables " . ($tpl['named'] ? 'con nombre' : 'numeradas') . ')', 5);
+                if ($override && explode(':', $override)[0] !== $tpl['name']) {
+                    $this->warn_("WHATSAPP_TPL_" . strtoupper($action) . "={$override} en el .env no sirve: se usa {$tpl['name']}. Podés borrar esa línea.", 5);
+                }
                 continue;
             }
-            $sameName = $all->where('name', $name);
-            if ($sameName->isEmpty()) {
-                $this->fail_("No existe en Meta. Disponibles: " . $all->pluck('name')->unique()->implode(', '), 5);
+
+            $message = !empty($spec['optional'])
+                ? 'Ninguna aprobada todavía (opcional: mientras tanto se usa la invitación sin foto)'
+                : 'Ninguna plantilla aprobada sirve para esto';
+            !empty($spec['optional']) ? $this->warn_($message, 5) : $this->fail_($message, 5);
+            $this->line('       Se busca: ' . implode(', ', $spec['candidates']) . ' · {{' . implode('}}, {{', $spec['vars']) . '}}'
+                . ($spec['image'] ? ' · encabezado de imagen' : '') . ($spec['buttons'] ? " · {$spec['buttons']} botones de respuesta rápida" : ''));
+        }
+
+        // Every template in Meta that isn't used, and why
+        $this->newLine();
+        $this->line('   Otras plantillas en Meta:');
+        foreach ($all as $t) {
+            if (in_array("{$t['name']}:{$t['language']}", $used, true) || $t['name'] === 'hello_world') {
                 continue;
             }
-            $tpl = $sameName->firstWhere('language', $cfg['language']);
-            if (!$tpl) {
-                $this->fail_("Existe solo en idioma(s) " . $sameName->pluck('language')->implode(', ')
-                    . " → poné WHATSAPP_CLOUD_TEMPLATE_LANGUAGE=" . $sameName->first()['language'], 5);
-                $tpl = $sameName->first();
+            $reason = ($t['status'] ?? '') !== 'APPROVED' ? 'estado ' . ($t['status'] ?? '?') : null;
+            if (!$reason) {
+                $fits = collect(WhatsAppTemplates::ACTIONS)
+                    ->filter(fn ($spec) => collect($spec['candidates'])->contains(fn ($c) => \Illuminate\Support\Str::is($c, $t['name'])));
+                $reason = $fits->isEmpty()
+                    ? 'el nombre no corresponde a ninguna acción'
+                    : ($fits->map(fn ($spec) => implode('; ', WhatsAppTemplates::problems($t, $spec)))->filter()->first()
+                        ?: 'otra plantilla tiene prioridad para la misma acción');
             }
-            ($tpl['status'] ?? '') === 'APPROVED'
-                ? $this->ok("Aprobada · {$tpl['category']} · {$tpl['language']}", 5)
-                : $this->fail_('Estado: ' . ($tpl['status'] ?? '?'), 5);
-
-            $components = collect($tpl['components'] ?? []);
-            $body = (string) ($components->firstWhere('type', 'BODY')['text'] ?? '');
-            preg_match_all('/\{\{\s*(\d+)\s*\}\}/', $body, $m);
-            $params = count(array_unique($m[1]));
-            $header = $components->firstWhere('type', 'HEADER');
-            $hasImage = ($header['format'] ?? null) === 'IMAGE';
-            $quick = collect($components->firstWhere('type', 'BUTTONS')['buttons'] ?? [])->where('type', 'QUICK_REPLY');
-
-            $params === $expected['params']
-                ? $this->ok("$params variable(s)", 5)
-                : $this->fail_("Tiene $params variable(s), el sistema envía {$expected['params']}", 5);
-            $hasImage === $expected['image_header']
-                ? ($expected['image_header'] ? $this->ok('Encabezado de imagen', 5) : null)
-                : $this->fail_($expected['image_header'] ? 'Falta el encabezado de tipo IMAGEN (para el QR)' : 'Tiene encabezado ' . ($header['format'] ?? '') . ' que el sistema no completa', 5);
-            $quick->count() === $expected['quick_replies']
-                ? ($expected['quick_replies'] ? $this->ok($quick->count() . ' botones: ' . $quick->pluck('text')->implode(' / '), 5) : null)
-                : $this->fail_("Tiene {$quick->count()} botón(es) de respuesta rápida, el sistema envía {$expected['quick_replies']}", 5);
+            $this->line("     - {$t['name']} ({$t['language']}): {$reason}");
         }
     }
 

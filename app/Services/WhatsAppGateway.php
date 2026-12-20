@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Guest;
+use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -92,8 +93,8 @@ class WhatsAppGateway
     public static function cloudInvitationsAvailable(): bool
     {
         return self::cloudConfigured()
-            && !empty(config('whatsapp.cloud.templates.invitation'))
-            && !Cache::has(self::CLOUD_DOWN_KEY);
+            && !Cache::has(self::CLOUD_DOWN_KEY)
+            && WhatsAppTemplates::resolve('invitation') !== null;
     }
 
     // Why the official API is not sending invitations (null when it is)
@@ -102,10 +103,10 @@ class WhatsAppGateway
         if (!self::cloudConfigured()) {
             return null;
         }
-        if (empty(config('whatsapp.cloud.templates.invitation'))) {
-            return 'Plantilla de WhatsApp no configurada';
+        if ($down = Cache::get(self::CLOUD_DOWN_KEY)) {
+            return $down;
         }
-        return Cache::get(self::CLOUD_DOWN_KEY);
+        return WhatsAppTemplates::resolve('invitation') === null ? 'Plantilla de WhatsApp no configurada' : null;
     }
 
     /**
@@ -193,7 +194,10 @@ class WhatsAppGateway
             return ['ok' => false, 'retry' => false, 'error' => 'window_closed'];
         }
 
-        return self::template($phone, config('whatsapp.cloud.templates.notice'), [($opts['name'] ?? '') ?: 'qué tal', $text]);
+        return self::template($phone, 'notice', [
+            'nombre' => ($opts['name'] ?? '') ?: 'qué tal',
+            'mensaje' => $text,
+        ]);
     }
 
     /**
@@ -216,18 +220,35 @@ class WhatsAppGateway
 
         if ($mode === 'reminder') {
             $deadline = $event?->rsvpDeadline();
-            return self::template($guest->phone, config('whatsapp.cloud.templates.reminder'), [
-                self::firstName($guest),
-                $hosts,
-                $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : 'la fecha indicada',
+            return self::template($guest->phone, 'reminder', [
+                'nombre' => self::firstName($guest),
+                'anfitriones' => $hosts,
+                'fecha_limite' => $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : 'la fecha indicada',
             ], null, $buttons);
+        }
+
+        // Event with a cover photo (and confirmed by the bot, not on a digital invitation page): the photo and the
+        // event's details in the first message, with "Sí, voy" / "No voy a poder". If the photo can't be uploaded,
+        // the plain greeting below goes instead.
+        if ($media && $event && !$event->hasDigitalInvitation() && WhatsAppTemplates::resolve('invitation_image')) {
+            $places = max(1, (int) $guest->passes);
+            $sent = self::template($guest->phone, 'invitation_image', [
+                'nombre' => self::firstName($guest),
+                'anfitriones' => $hosts,
+                'fecha' => $event->event_date ? Carbon::parse($event->event_date)->locale('es')->isoFormat('dddd D [de] MMMM') : 'Por confirmar',
+                'lugar' => $event->location ?: 'Por confirmar',
+                'lugares' => $places === 1 ? '1 persona' : "{$places} personas",
+            ], $media, $buttons);
+            if (empty($sent['media_failed'])) {
+                return $sent;
+            }
         }
 
         // Greeting with a "Ver invitación" button: tapping it opens the 24 h window and the bot answers with the
         // invitation configured in the event (free text, photo...). "No voy a poder" declines right away.
-        return self::template($guest->phone, config('whatsapp.cloud.templates.invitation'), [
-            self::firstName($guest),
-            $hosts,
+        return self::template($guest->phone, 'invitation', [
+            'nombre' => self::firstName($guest),
+            'anfitriones' => $hosts,
         ], null, [self::VIEW_INVITATION, '2']);
     }
 
@@ -243,10 +264,10 @@ class WhatsAppGateway
         }
 
         $people = $guest->groupSize();
-        return self::template($guest->phone, config('whatsapp.cloud.templates.pass'), [
-            self::firstName($guest),
-            GuestMessages::hosts($guest->event),
-            $people === 1 ? '1 persona' : "{$people} personas",
+        return self::template($guest->phone, 'pass', [
+            'nombre' => self::firstName($guest),
+            'anfitriones' => GuestMessages::hosts($guest->event),
+            'personas' => $people === 1 ? '1 persona' : "{$people} personas",
         ], $qrUrl);
     }
 
@@ -396,19 +417,36 @@ class WhatsAppGateway
         return $sent['ok'] ? self::cloudText($phone, $caption) : $sent;
     }
 
-    private static function template(string $phone, ?string $name, array $bodyParams, ?string $headerImage = null, array $quickReplies = []): array
+    /**
+     * Sends the approved template for an action (invitation, reminder, pass, notice...): which template,
+     * its language and whether its variables are named or numbered come from WhatsAppTemplates.
+     */
+    private static function template(string $phone, string $action, array $bodyParams, ?string $headerImage = null, array $quickReplies = []): array
     {
-        if (!$name) {
-            return ['ok' => false, 'retry' => false, 'error' => 'Plantilla de WhatsApp no configurada'];
+        $tpl = WhatsAppTemplates::resolve($action);
+        if (!$tpl) {
+            return ['ok' => false, 'retry' => false, 'error' => 'Plantilla de WhatsApp no configurada (' . (WhatsAppTemplates::ACTIONS[$action]['label'] ?? $action) . ')'];
         }
 
         $components = [];
-        if ($headerImage && ($image = self::mediaRef($headerImage))) {
+        if ($headerImage) {
+            // The template has an image header: without the image Meta rejects it, so don't even try
+            if (!($image = self::mediaRef($headerImage))) {
+                return ['ok' => false, 'retry' => true, 'media_failed' => true, 'error' => 'No se pudo subir la imagen a WhatsApp'];
+            }
             $components[] = ['type' => 'header', 'parameters' => [['type' => 'image', 'image' => $image]]];
         }
+        // Params are passed by name (nombre, anfitriones...). A template created with numbered variables
+        // ({{1}}, {{2}}...) gets them in the same order, without the names.
+        $named = $tpl['named'];
         $components[] = [
             'type' => 'body',
-            'parameters' => array_map(fn ($p) => ['type' => 'text', 'text' => self::templateParam($p)], $bodyParams),
+            'parameters' => array_map(
+                fn ($key, $p) => ['type' => 'text', 'text' => self::templateParam($p)]
+                    + ($named && is_string($key) ? ['parameter_name' => $key] : []),
+                array_keys($bodyParams),
+                array_values($bodyParams),
+            ),
         ];
         foreach (array_values($quickReplies) as $i => $payload) {
             $components[] = [
@@ -419,15 +457,20 @@ class WhatsAppGateway
             ];
         }
 
-        return self::cloudPost([
+        $sent = self::cloudPost([
             'to' => self::digits($phone),
             'type' => 'template',
             'template' => [
-                'name' => $name,
-                'language' => ['code' => config('whatsapp.cloud.language', 'es')],
+                'name' => $tpl['name'],
+                'language' => ['code' => $tpl['language']],
                 'components' => $components,
             ],
         ]);
+        // Template paused, deleted or changed in Meta: read the list again on the next send
+        if (!$sent['ok'] && in_array((int) ($sent['code'] ?? 0), [132000, 132001, 132005, 132007, 132012, 132015, 132016], true)) {
+            WhatsAppTemplates::forget();
+        }
+        return $sent;
     }
 
     private static function cloudPost(array $payload): array

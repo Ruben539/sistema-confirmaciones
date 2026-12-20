@@ -45,15 +45,18 @@ return [
         'app_secret' => env('WHATSAPP_CLOUD_APP_SECRET'),
         // Word we choose; Meta sends it back once when the webhook is configured
         'verify_token' => env('WHATSAPP_CLOUD_VERIFY_TOKEN'),
+        // Preferred language when a template exists in several (the language of each one comes from Meta)
         'language' => env('WHATSAPP_CLOUD_TEMPLATE_LANGUAGE', 'es'),
 
-        // Message templates approved by Meta (needed to write first / after 24 h without the guest writing)
+        // Message templates (needed to write first / after 24 h without the guest writing) are picked by
+        // themselves from the ones approved in Meta: see App\Services\WhatsAppTemplates::ACTIONS. These are
+        // only optional overrides (a template name, tried first; "name:code" if Meta can't be asked).
         'templates' => [
-            // Greeting + "Ver invitación" button; the event's own message is sent when the guest taps it
-            'invitation' => env('WHATSAPP_TPL_INVITATION', 'saludo_invitacion'),
-            'reminder' => env('WHATSAPP_TPL_REMINDER', 'recordatorio_evento'),
-            'pass' => env('WHATSAPP_TPL_PASS', 'pase_ingreso'),
-            'notice' => env('WHATSAPP_TPL_NOTICE', 'aviso_mensaje'),
+            'invitation' => env('WHATSAPP_TPL_INVITATION'),
+            'invitation_image' => env('WHATSAPP_TPL_INVITATION_IMAGE'),
+            'reminder' => env('WHATSAPP_TPL_REMINDER'),
+            'pass' => env('WHATSAPP_TPL_PASS'),
+            'notice' => env('WHATSAPP_TPL_NOTICE'),
         ],
     ],
 
