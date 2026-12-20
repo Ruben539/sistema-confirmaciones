@@ -1009,8 +1009,12 @@ class GuestController extends Controller
         $channel = \App\Services\WhatsAppGateway::channelForInvitation($guest);
         if ($channel === 'baileys' && \App\Services\WhatsAppGateway::baileysQuotaLeft() === 0) {
             $officialError = \App\Services\WhatsAppGateway::cloudInvitationsError();
+            $limit = (int) config('whatsapp.baileys_daily_limit');
             return response()->json([
-                'message' => 'El bot ya envió hoy todas las invitaciones permitidas para proteger su número (' . config('whatsapp.baileys_daily_limit') . ' por día). '
+                'message' => ($limit === 0
+                        // Limit 0 = the bot never writes first (WHATSAPP_BAILEYS_DAILY_LIMIT=0), not "already sent today"
+                        ? 'El bot no envía invitaciones (está configurado en 0 por día para proteger su número). '
+                        : "El bot ya envió hoy todas las invitaciones permitidas para proteger su número ({$limit} por día). ")
                     . ($officialError
                         ? "El WhatsApp oficial no puede enviar invitaciones ({$officialError}): se puede enviar mañana por el bot o corregir la plantilla en Meta."
                         : 'Se puede enviar mañana o elegir el WhatsApp oficial en la configuración del evento.'),
