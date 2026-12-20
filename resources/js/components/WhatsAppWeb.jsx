@@ -229,7 +229,12 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast, refre
                             <Avatar name={c.name} size={46} />
                             <div className="flex-1 min-w-0 border-b border-zinc-100 dark:border-[#222d34] pb-2.5">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[15px] text-zinc-900 dark:text-[#e9edef] truncate">{c.name}</span>
+                                    <span className="text-[15px] text-zinc-900 dark:text-[#e9edef] truncate">
+                                        {c.name}
+                                        {c.channel !== 'cloud' && c.bot_session && (
+                                            <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-[#202c33] text-zinc-500 dark:text-[#8696a0] align-middle" title="Número por el que habla">{c.bot_session}</span>
+                                        )}
+                                    </span>
                                     <span className={`text-[11px] shrink-0 ${c.unread ? 'text-[#25d366] font-bold' : 'text-zinc-500 dark:text-[#8696a0]'}`}>{listTime(c.last_message_at)}</span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -296,7 +301,7 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast, refre
                                     {openGuest.phone}
                                     {openGuest.passes ? ` · ${openGuest.passes} ${openGuest.passes === 1 ? 'persona' : 'personas'}` : ''}
                                     {openGuest.status ? ` · ${STATUS[openGuest.status] || openGuest.status}` : ''}
-                                    {openGuest.whatsapp_channel ? ` · ${openGuest.whatsapp_channel === 'cloud' ? 'WhatsApp oficial' : 'bot'}` : ''}
+                                    {openGuest.whatsapp_channel === 'cloud' ? ' · WhatsApp oficial' : (openGuest.bot_session ? ` · bot ${openGuest.bot_session}` : (openGuest.whatsapp_channel ? ' · bot' : ''))}
                                 </div>
                             </div>
                         </div>

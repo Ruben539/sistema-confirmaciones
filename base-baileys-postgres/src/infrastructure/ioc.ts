@@ -74,6 +74,8 @@ async function sendToLaravelRsvp(data: LaravelRsvpPayload) {
     phone: data.phone,
     message: data.message,
     is_lid: data.isLid,
+    // Which bot (WhatsApp number) got it: Laravel answers this guest from the panel through the same one
+    session: process.env.BOT_SESSION || "default",
   };
   if (data.mediaType) payload.media_type = data.mediaType;
   if (data.audioBase64) {

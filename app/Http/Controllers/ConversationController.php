@@ -41,7 +41,7 @@ class ConversationController extends Controller
             ->whereNotNull('last_message_at')
             ->orderByDesc('needs_reply')
             ->orderByDesc('last_message_at')
-            ->get(['id', 'name', 'phone', 'status', 'table_number', 'last_message_at', 'unread_messages', 'needs_reply', 'whatsapp_channel']);
+            ->get(['id', 'name', 'phone', 'status', 'table_number', 'last_message_at', 'unread_messages', 'needs_reply', 'whatsapp_channel', 'whatsapp_session']);
 
         // Last message of each conversation in one query
         $lastIds = GuestMessage::whereIn('guest_id', $guests->pluck('id'))
@@ -61,6 +61,8 @@ class ConversationController extends Controller
                 'unread' => $g->unread_messages,
                 'needs_reply' => $g->needs_reply,
                 'channel' => $g->whatsapp_channel,
+                // Bot (number) they talk to when there is more than one; null = the main one
+                'bot_session' => \App\Services\WhatsAppGateway::botLabel($g->whatsapp_session),
                 'last_message' => optional($lastMessages->get($g->id), fn ($m) => [
                     'author' => $m->author,
                     'body' => mb_substr($m->body, 0, 140),
@@ -97,7 +99,8 @@ class ConversationController extends Controller
         }
 
         return response()->json([
-            'guest' => $guest->only(['id', 'name', 'phone', 'alt_phones', 'status', 'table_number', 'needs_reply', 'notes', 'whatsapp_channel', 'passes', 'confirmed_passes', 'whatsapp_status']),
+            'guest' => $guest->only(['id', 'name', 'phone', 'alt_phones', 'status', 'table_number', 'needs_reply', 'notes', 'whatsapp_channel', 'passes', 'confirmed_passes', 'whatsapp_status'])
+                + ['bot_session' => \App\Services\WhatsAppGateway::botLabel($guest->whatsapp_session)],
             'messages' => $messages,
         ]);
     }

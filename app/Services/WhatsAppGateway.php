@@ -290,7 +290,7 @@ class WhatsAppGateway
             return;
         }
         $phones = array_filter(array_merge([$guest->phone, $guest->whatsapp_lid], $guest->altPhoneList()));
-        $url = preg_replace('#/lead/?$#', '/read', (string) config('whatsapp.bot_url'));
+        $url = self::botUrl($guest->whatsapp_session, 'read');
         try {
             Http::timeout(5)->post($url, ['phones' => array_values($phones)]);
         } catch (\Throwable $e) {
@@ -304,7 +304,7 @@ class WhatsAppGateway
      */
     public static function editText(string $jid, string $waId, string $text): array
     {
-        $url = preg_replace('#/lead/?$#', '/edit', (string) config('whatsapp.bot_url'));
+        $url = self::botUrl(self::botSessionForPhone($jid), 'edit');
         try {
             $res = Http::timeout(55)->post($url, ['jid' => $jid, 'id' => $waId, 'message' => $text]);
         } catch (ConnectionException $e) {
@@ -379,13 +379,67 @@ class WhatsAppGateway
 
     // ───────── Baileys ─────────
 
+    /**
+     * URL of a bot's endpoint ("lead" = send, "read", "edit"). The session is the bot's BOT_SESSION; one not
+     * listed in WHATSAPP_BOT_SESSIONS (or none) is the main bot (WHATSAPP_BOT_URL).
+     */
+    public static function botUrl(?string $session, string $endpoint = 'lead'): string
+    {
+        $sessions = config('whatsapp.bot_sessions', []);
+        $base = $session && isset($sessions[$session])
+            ? $sessions[$session]
+            : rtrim(preg_replace('#/lead/?$#', '', (string) config('whatsapp.bot_url')), '/');
+        return "{$base}/{$endpoint}";
+    }
+
+    /**
+     * Bot the person with this phone (or WhatsApp LID / jid) talks to: the one their last message came in
+     * through. null (main bot) when there is only one bot or they never wrote.
+     */
+    public static function botSessionForPhone(string $phone): ?string
+    {
+        $digits = self::digits(explode('@', $phone)[0]);
+        if (empty(config('whatsapp.bot_sessions')) || strlen($digits) < 8) {
+            return null;
+        }
+        return Cache::remember("wa:botsession:{$digits}", now()->addMinutes(10), function () use ($digits) {
+            $last9 = substr($digits, -9);
+            return Guest::whereNotNull('whatsapp_session')
+                // Phones are saved as typed ("+595 982 333 444"): compare without spaces, dashes or "+"
+                ->where(fn ($q) => $q->whereRaw("REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') LIKE ?", ["%{$last9}%"])
+                    ->orWhere('alt_phones', 'LIKE', "%{$last9}%")
+                    ->orWhere('whatsapp_lid', $digits))
+                ->orderByDesc('last_message_at')
+                ->value('whatsapp_session') ?? '';
+        }) ?: null;
+    }
+
+    // Name to show in the panel for the bot a guest talks to: only for the extra bots (null = the main one)
+    public static function botLabel(?string $session): ?string
+    {
+        return $session && isset(config('whatsapp.bot_sessions', [])[$session]) ? $session : null;
+    }
+
+    // A guest wrote through a bot: from now on the panel answers them through that bot
+    public static function rememberBotSession(Guest $guest, string $session, string $fromDigits): void
+    {
+        if ($session === '' || $guest->whatsapp_session === $session) {
+            return;
+        }
+        // Quiet: it's not a change the planner made (no activity entry / live refresh for it)
+        $guest->forceFill(['whatsapp_session' => $session])->saveQuietly();
+        foreach (array_filter([self::digits((string) $guest->phone), self::digits($fromDigits), self::digits((string) $guest->whatsapp_lid)]) as $digits) {
+            Cache::forget("wa:botsession:{$digits}");
+        }
+    }
+
     private static function baileys(array $payload, int $timeout): array
     {
         // The bot waits like a person ("escribiendo...", pauses, its queue of 15 s between first messages):
         // a short timeout would take a message that is on its way as failed
         $timeout = max($timeout, 55);
         try {
-            $res = Http::timeout($timeout)->post(config('whatsapp.bot_url'), $payload);
+            $res = Http::timeout($timeout)->post(self::botUrl(self::botSessionForPhone((string) ($payload['phone'] ?? ''))), $payload);
         } catch (ConnectionException $e) {
             // cURL 7: the bot is down, nothing was sent. A timeout may have been sent anyway.
             $down = str_contains($e->getMessage(), 'cURL error 7');

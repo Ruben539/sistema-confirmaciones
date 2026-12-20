@@ -10,6 +10,16 @@ return [
 
     'bot_url' => env('WHATSAPP_BOT_URL', 'http://127.0.0.1:3001/lead'),
 
+    // Other Baileys bots (one per extra WhatsApp number), as "session=url" separated by commas, e.g.
+    // WHATSAPP_BOT_SESSIONS=numero2=http://127.0.0.1:3002 . The session is the bot's BOT_SESSION. A guest who
+    // writes to one of them is answered from the panel through that same bot; the rest go through bot_url.
+    // When a bot is turned off, take it out of here: its guests go back to bot_url.
+    'bot_sessions' => collect(explode(',', (string) env('WHATSAPP_BOT_SESSIONS', '')))
+        ->map(fn ($pair) => array_map('trim', explode('=', $pair, 2)))
+        ->filter(fn ($pair) => count($pair) === 2 && $pair[0] !== '' && $pair[1] !== '')
+        ->mapWithKeys(fn ($pair) => [$pair[0] => rtrim(preg_replace('#/lead/?$#', '', $pair[1]), '/')])
+        ->all(),
+
     /*
     |--------------------------------------------------------------------------
     | Sending channel: "baileys" (our Node bot) or "cloud" (official WhatsApp Cloud API by Meta)

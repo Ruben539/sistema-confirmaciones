@@ -569,6 +569,9 @@ class RsvpController extends Controller
             return response()->json(['processed' => false, 'reason' => 'Guest not found']);
         }
 
+        // Which bot (WhatsApp number) the guest writes to: the panel answers them through the same one
+        \App\Services\WhatsAppGateway::rememberBotSession($guest, (string) $request->input('session', ''), $rawDigits);
+
         // Transcribe Baileys voice notes with OpenAI Whisper (only for known guests of active events)
         $displayMessage = trim((string) $request->input('display_message', ''));
         $audioBase64 = (string) $request->input('audio_base64', '');

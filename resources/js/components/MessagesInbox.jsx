@@ -273,7 +273,7 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange, 
                                     <div className="flex items-center gap-1.5 mt-1.5">
                                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${(STATUS[c.status] || STATUS.pending).cls}`}>{(STATUS[c.status] || STATUS.pending).label}</span>
                                         {c.needs_reply && <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-rose-600 text-white">Responder</span>}
-                                        {c.channel && <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400" title="Número por el que habla">{c.channel === 'cloud' ? 'Oficial' : 'Bot'}</span>}
+                                        {(c.channel || c.bot_session) && <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400" title="Número por el que habla">{c.channel === 'cloud' ? 'Oficial' : (c.bot_session ? `Bot · ${c.bot_session}` : 'Bot')}</span>}
                                         {c.unread > 0 && <span className="ml-auto min-w-[18px] h-[18px] px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">{c.unread}</span>}
                                     </div>
                                     {c.last_message && (
@@ -313,7 +313,7 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange, 
                                         <div className="font-serif-luxury text-base font-semibold text-stone-900 dark:text-white truncate">{thread.guest.name}</div>
                                         <div className="text-[11px] text-stone-500 dark:text-zinc-400">
                                             {thread.guest.phone} · {(STATUS[thread.guest.status] || STATUS.pending).label}
-                                            {thread.guest.whatsapp_channel ? ` · por ${thread.guest.whatsapp_channel === 'cloud' ? 'WhatsApp oficial' : 'el bot'}` : ''}
+                                            {thread.guest.whatsapp_channel === 'cloud' ? ' · por WhatsApp oficial' : (thread.guest.bot_session ? ` · por el bot ${thread.guest.bot_session}` : (thread.guest.whatsapp_channel ? ' · por el bot' : ''))}
                                             {thread.guest.table_number ? ` · ${thread.guest.table_number}` : ''}
                                         </div>
                                     </div>
