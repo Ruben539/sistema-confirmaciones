@@ -253,12 +253,20 @@ class WhatsAppGateway
             }
         }
 
-        // Greeting with a "Ver invitación" button: tapping it opens the 24 h window and the bot answers with the
-        // invitation configured in the event (free text, photo...). "No voy a poder" declines right away.
+        // Invitation with the event's details and two buttons: "Sí" confirms ("1") and "No" declines ("2"), like
+        // answering the bot. Digital invitation (confirmed on its web page, the bot doesn't confirm): "Sí" answers
+        // with the guest's link instead (until the "invitacion_digital" template with its link button is approved).
+        $places = max(1, (int) $guest->passes);
+        $date = $event?->event_date ? Carbon::parse($event->event_date)->locale('es')->isoFormat('dddd D [de] MMMM') : null;
+        $invite = $hosts . (GuestMessages::isPlural($hosts) ? ' te invitan' : ' te invita') . ' a su celebración'
+            . ($date ? " el {$date}" : '') . ' ✨';
+        $location = trim((string) ($event?->location ?? ''));
         return self::template($guest->phone, 'invitation', [
             'nombre' => self::firstName($guest),
-            'anfitriones' => $hosts,
-        ], null, [self::VIEW_INVITATION, '2']);
+            'invitacion' => $invite,
+            'lugar' => $location !== '' ? $location : 'Por confirmar',
+            'lugares' => $places === 1 ? '1 persona' : "{$places} personas",
+        ], null, $event?->hasDigitalInvitation() ? [self::VIEW_INVITATION, '2'] : $buttons);
     }
 
     // Entry pass (QR image). Cloud outside the 24 h window: the "pass" template with the QR as header

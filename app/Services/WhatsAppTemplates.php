@@ -22,11 +22,12 @@ class WhatsAppTemplates
      * candidates: template names in order of preference (* = any ending).
      */
     public const ACTIONS = [
-        // Greeting + "Ver invitación" / "No voy a poder"; the event's own message comes when the guest taps it
+        // "¡Hola {{1}}! 💌 {{2}} / Lugar: {{3}} / Lugares reservados: {{4}}" with "Sí" / "No" buttons.
+        // {{2}} = "<hosts> te invitan a su celebración el <date> ✨"
         'invitation' => [
             'label' => 'Invitación',
-            'vars' => ['nombre', 'anfitriones'], 'image' => false, 'buttons' => 2,
-            'candidates' => ['invitacion_evento', 'saludo_invitacion'],
+            'vars' => ['nombre', 'invitacion', 'lugar', 'lugares'], 'image' => false, 'buttons' => 2,
+            'candidates' => ['invitacion_evento*'],
         ],
         // Event's cover photo + details, "Sí, voy" / "No voy a poder" (events with a photo, confirmed by the bot)
         'invitation_image' => [
