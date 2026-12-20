@@ -227,6 +227,15 @@ class WhatsAppGateway
             ], null, $buttons);
         }
 
+        // Event with a digital invitation: the guest's own page in a "Visitar sitio web" button, no need to tap
+        // "Ver invitación" first. Without that template, the greeting below (the bot answers with the link).
+        if ($event && $event->hasDigitalInvitation() && $guest->token && WhatsAppTemplates::resolve('invitation_link')) {
+            return self::template($guest->phone, 'invitation_link', [
+                'nombre' => self::firstName($guest),
+                'anfitriones' => $hosts,
+            ], null, [], $guest->token);
+        }
+
         // Event with a cover photo (and confirmed by the bot, not on a digital invitation page): the photo and the
         // event's details in the first message, with "Sí, voy" / "No voy a poder". If the photo can't be uploaded,
         // the plain greeting below goes instead.
@@ -421,7 +430,7 @@ class WhatsAppGateway
      * Sends the approved template for an action (invitation, reminder, pass, notice...): which template,
      * its language and whether its variables are named or numbered come from WhatsAppTemplates.
      */
-    private static function template(string $phone, string $action, array $bodyParams, ?string $headerImage = null, array $quickReplies = []): array
+    private static function template(string $phone, string $action, array $bodyParams, ?string $headerImage = null, array $quickReplies = [], ?string $urlSuffix = null): array
     {
         $tpl = WhatsAppTemplates::resolve($action);
         if (!$tpl) {
@@ -448,6 +457,15 @@ class WhatsAppGateway
                 array_values($bodyParams),
             ),
         ];
+        // "Visitar sitio web" button whose link ends in a variable: the end of the link (e.g. the guest's token)
+        if ($urlSuffix !== null && $tpl['url_index'] !== null) {
+            $components[] = [
+                'type' => 'button',
+                'sub_type' => 'url',
+                'index' => (string) $tpl['url_index'],
+                'parameters' => [['type' => 'text', 'text' => $urlSuffix]],
+            ];
+        }
         foreach (array_values($quickReplies) as $i => $payload) {
             $components[] = [
                 'type' => 'button',

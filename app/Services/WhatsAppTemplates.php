@@ -34,6 +34,13 @@ class WhatsAppTemplates
             'vars' => ['nombre', 'anfitriones', 'fecha', 'lugar', 'lugares'], 'image' => true, 'buttons' => 2,
             'candidates' => ['invitacion_imagen*'], 'optional' => true,
         ],
+        // Events with a digital invitation: a "Visitar sitio web" button to the guest's own page
+        // ({APP_URL}/confirmar/{{1}}, the {{1}} being the guest's token)
+        'invitation_link' => [
+            'label' => 'Invitación digital (link)',
+            'vars' => ['nombre', 'anfitriones'], 'image' => false, 'buttons' => 0, 'url_button' => true,
+            'candidates' => ['invitacion_digital*'], 'optional' => true,
+        ],
         'reminder' => [
             'label' => 'Recordatorio',
             'vars' => ['nombre', 'anfitriones', 'fecha_limite'], 'image' => false, 'buttons' => 2,
@@ -75,7 +82,8 @@ class WhatsAppTemplates
                 return null;
             }
             [$name, $language] = array_pad(explode(':', $name, 2), 2, null);
-            return ['name' => $name, 'language' => $language ?: config('whatsapp.cloud.language', 'es'), 'named' => false];
+            return ['name' => $name, 'language' => $language ?: config('whatsapp.cloud.language', 'es'), 'named' => false,
+                'url_index' => !empty($spec['url_button']) ? 0 : null];
         }
 
         $patterns = $override !== '' ? array_merge([explode(':', $override, 2)[0]], $spec['candidates']) : $spec['candidates'];
@@ -87,7 +95,13 @@ class WhatsAppTemplates
                 // Same name in several languages: Spanish / the configured one first
                 ->sortBy(fn ($t) => in_array($t['language'], [$preferred, 'es', 'es_AR', 'es_ES'], true) ? 0 : 1);
             if ($tpl = $matches->first()) {
-                return ['name' => $tpl['name'], 'language' => $tpl['language'], 'named' => self::isNamed($tpl)];
+                return [
+                    'name' => $tpl['name'],
+                    'language' => $tpl['language'],
+                    'named' => self::isNamed($tpl),
+                    // Position of the "Visitar sitio web" button with a variable link (the guest's token goes there)
+                    'url_index' => self::dynamicUrlIndex($tpl),
+                ];
             }
         }
         return null;
@@ -125,11 +139,31 @@ class WhatsAppTemplates
         if ($quick !== $spec['buttons']) {
             $problems[] = "{$quick} botón(es) de respuesta rápida, el sistema usa {$spec['buttons']}";
         }
-        if ($buttons->contains(fn ($b) => ($b['type'] ?? '') === 'URL' && str_contains((string) ($b['url'] ?? ''), '{{'))) {
+        $dynamicUrl = self::dynamicUrlIndex($tpl);
+        if (!empty($spec['url_button'])) {
+            $expectedUrl = rtrim(config('app.url'), '/') . '/confirmar/{{1}}';
+            if ($dynamicUrl === null) {
+                $problems[] = "Falta el botón \"Visitar sitio web\" con URL dinámica {$expectedUrl}";
+            } elseif (!str_ends_with((string) ($buttons[$dynamicUrl]['url'] ?? ''), '/confirmar/{{1}}')) {
+                $problems[] = "La URL del botón es {$buttons[$dynamicUrl]['url']}, debe ser {$expectedUrl}";
+            }
+        } elseif ($dynamicUrl !== null) {
             $problems[] = 'Tiene un botón de enlace con variable que el sistema no completa';
         }
 
         return $problems;
+    }
+
+    // Index (among the template's buttons) of the URL button whose link ends in a variable, or null
+    public static function dynamicUrlIndex(array $tpl): ?int
+    {
+        $buttons = array_values(collect($tpl['components'] ?? [])->firstWhere('type', 'BUTTONS')['buttons'] ?? []);
+        foreach ($buttons as $i => $b) {
+            if (($b['type'] ?? '') === 'URL' && str_contains((string) ($b['url'] ?? ''), '{{')) {
+                return $i;
+            }
+        }
+        return null;
     }
 
     public static function isNamed(array $tpl): bool
