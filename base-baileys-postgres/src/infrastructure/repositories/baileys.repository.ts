@@ -58,6 +58,35 @@ export class BaileysTransporter implements LeadExternal {
     this.start();
   }
 
+  // Ids of incoming messages already handled, kept on disk (per session) so a restart doesn't handle them again
+  private processedIds: string[] | null = null;
+  private static readonly PROCESSED_MAX = 3000;
+
+  private processedFile(): string {
+    return `${this.sessionName}-processed.json`;
+  }
+
+  private alreadyProcessed(id?: string | null): boolean {
+    if (!id) return false;
+    if (this.processedIds === null) {
+      try {
+        this.processedIds = JSON.parse(fs.readFileSync(this.processedFile(), "utf8"));
+      } catch (_) {
+        this.processedIds = [];
+      }
+    }
+    const ids = this.processedIds as string[];
+    if (ids.includes(id)) return true;
+    ids.push(id);
+    if (ids.length > BaileysTransporter.PROCESSED_MAX) ids.splice(0, ids.length - BaileysTransporter.PROCESSED_MAX);
+    try {
+      fs.writeFileSync(this.processedFile(), JSON.stringify(ids));
+    } catch (e) {
+      console.warn("[Baileys] No se pudo guardar la lista de mensajes procesados:", (e as Error).message);
+    }
+    return false;
+  }
+
   // QR image served by the bot at /whatsapp-qr.png (or /whatsapp-qr-<session>.png for other sessions)
   private qrFile(): string {
     const session = this.sessionName.replace(/^tokens\//, "");
@@ -161,6 +190,9 @@ export class BaileysTransporter implements LeadExternal {
           const remoteJid = msg.key.remoteJid ?? "";
           // Ignorar mensajes de estados/broadcast de WhatsApp
           if (remoteJid === "status@broadcast" || remoteJid.includes("@broadcast")) continue;
+          // Ignorar grupos y canales: el bot confirma invitados por chat privado. Un "sí" o "voy" de un invitado
+          // en un grupo del número llegaba a Laravel como si se lo hubiera respondido al bot (y lo confirmaba)
+          if (remoteJid.endsWith("@g.us") || remoteJid.endsWith("@newsletter")) continue;
 
           const isGroup = remoteJid.endsWith("@g.us");
           let senderJid = isGroup ? (msg.key.participant ?? "") : remoteJid;
@@ -197,6 +229,13 @@ export class BaileysTransporter implements LeadExternal {
           // Baileys pide reenvío al remitente; si llega descifrado vuelve a entrar por este mismo evento.
           if (msg.messageStubType === this.baileys.WAMessageStubType.CIPHERTEXT) {
             console.warn(`[Baileys] ⚠️ No se pudo descifrar el mensaje de ${phone} (id=${msg.key.id}): ${JSON.stringify(msg.messageStubParameters ?? [])}. Se espera reenvío; si no llega, la sesión de cifrado está dañada.`);
+            continue;
+          }
+
+          // Ya procesado antes de reiniciar: WhatsApp puede volver a entregarlo al reconectar. (Después del chequeo
+          // de descifrado: el reenvío de un mensaje que no se pudo descifrar llega con el mismo id.)
+          if (this.alreadyProcessed(msg.key.id)) {
+            console.log(`[Baileys] Ignorando mensaje ya procesado (id=${msg.key.id}) de ${remoteJid}`);
             continue;
           }
 
