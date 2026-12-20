@@ -50,10 +50,18 @@ export class BaileysTransporter implements LeadExternal {
   private lastOpenAt = Date.now();
   private waVersion: [number, number, number] | undefined;
 
-  constructor(sessionName: string = "default", private baileys: typeof Baileys = Baileys) {
+  // BOT_SESSION: several bots (one per WhatsApp number) can run from this same folder, each with its own
+  // PORT and session (tokens/<BOT_SESSION>). Without it, the usual single session "default".
+  constructor(sessionName: string = process.env.BOT_SESSION || "default", private baileys: typeof Baileys = Baileys) {
     this.sessionName = `tokens/${sessionName}`;
     this.startWatchdog();
     this.start();
+  }
+
+  // QR image served by the bot at /whatsapp-qr.png (or /whatsapp-qr-<session>.png for other sessions)
+  private qrFile(): string {
+    const session = this.sessionName.replace(/^tokens\//, "");
+    return session === "default" ? "tmp/whatsapp-qr.png" : `tmp/whatsapp-qr-${session}.png`;
   }
 
   private async getAuth(): Promise<any> {
@@ -290,7 +298,7 @@ export class BaileysTransporter implements LeadExternal {
           qrcode.generate(state.qr, { small: true });
           try {
             if (!fs.existsSync("tmp")) fs.mkdirSync("tmp", { recursive: true });
-            qrImage.image(state.qr, { type: "png" }).pipe(fs.createWriteStream("tmp/whatsapp-qr.png"));
+            qrImage.image(state.qr, { type: "png" }).pipe(fs.createWriteStream(this.qrFile()));
           } catch (e) {
             console.warn("[Baileys] No se pudo generar la imagen del QR:", (e as Error).message);
           }
