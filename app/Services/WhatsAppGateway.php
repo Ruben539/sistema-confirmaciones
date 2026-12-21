@@ -69,7 +69,11 @@ class WhatsAppGateway
         if ($guest->whatsapp_channel && ($guest->whatsapp_channel !== 'cloud' || self::cloudConfigured())) {
             // Talks to the official number but it can't send invitations now: in "auto" events the bot writes
             $officialDown = $guest->whatsapp_channel === 'cloud' && $mode === 'auto' && !self::cloudInvitationsAvailable();
-            if (!$officialDown) {
+            // Talks to the bot but the bot can't write first today (daily quota used, or 0 to protect the
+            // number): the official API writes instead, so reminders don't wait forever. Not in "bot only" events.
+            $botFull = $guest->whatsapp_channel === 'baileys' && $mode !== 'baileys'
+                && self::baileysQuotaLeft() === 0 && self::cloudInvitationsAvailable();
+            if (!$officialDown && !$botFull) {
                 return $guest->whatsapp_channel;
             }
         }
