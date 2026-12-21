@@ -39,7 +39,8 @@ class WhatsAppTemplates
         // ({APP_URL}/confirmar/{{1}}, the {{1}} being the guest's token)
         'invitation_link' => [
             'label' => 'Invitación digital (link)',
-            'vars' => ['nombre', 'anfitriones'], 'image' => false, 'buttons' => 0, 'url_button' => true,
+            // image 'optional': with or without an image header (the event's flyer goes there)
+            'vars' => ['nombre', 'anfitriones'], 'image' => 'optional', 'buttons' => 0, 'url_button' => true,
             'candidates' => ['invitacion_digital*'], 'optional' => true,
         ],
         'reminder' => [
@@ -84,7 +85,7 @@ class WhatsAppTemplates
             }
             [$name, $language] = array_pad(explode(':', $name, 2), 2, null);
             return ['name' => $name, 'language' => $language ?: config('whatsapp.cloud.language', 'es'), 'named' => false,
-                'url_index' => !empty($spec['url_button']) ? 0 : null];
+                'url_index' => !empty($spec['url_button']) ? 0 : null, 'image' => $spec['image'] === true];
         }
 
         $patterns = $override !== '' ? array_merge([explode(':', $override, 2)[0]], $spec['candidates']) : $spec['candidates'];
@@ -102,6 +103,8 @@ class WhatsAppTemplates
                     'named' => self::isNamed($tpl),
                     // Position of the "Visitar sitio web" button with a variable link (the guest's token goes there)
                     'url_index' => self::dynamicUrlIndex($tpl),
+                    // Image header: the send needs an image (the event's flyer / the QR)
+                    'image' => (collect($tpl['components'] ?? [])->firstWhere('type', 'HEADER')['format'] ?? null) === 'IMAGE',
                 ];
             }
         }
@@ -127,7 +130,11 @@ class WhatsAppTemplates
 
         $header = $components->firstWhere('type', 'HEADER');
         $hasImage = ($header['format'] ?? null) === 'IMAGE';
-        if ($spec['image'] && !$hasImage) {
+        if ($spec['image'] === 'optional') {
+            if ($header && !$hasImage && (($header['format'] ?? 'TEXT') !== 'TEXT' || preg_match('/\{\{/', (string) ($header['text'] ?? '')))) {
+                $problems[] = 'Tiene encabezado ' . ($header['format'] ?? '') . ' que el sistema no completa';
+            }
+        } elseif ($spec['image'] && !$hasImage) {
             $problems[] = 'Falta el encabezado de imagen';
         } elseif (!$spec['image'] && $header && ($header['format'] ?? 'TEXT') !== 'TEXT') {
             $problems[] = 'Tiene encabezado ' . $header['format'] . ' que el sistema no completa';

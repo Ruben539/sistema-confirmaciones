@@ -229,11 +229,16 @@ class WhatsAppGateway
 
         // Event with a digital invitation: the guest's own page in a "Visitar sitio web" button, no need to tap
         // "Ver invitación" first. Without that template, the greeting below (the bot answers with the link).
-        if ($event && $event->hasDigitalInvitation() && $guest->token && WhatsAppTemplates::resolve('invitation_link')) {
-            return self::template($guest->phone, 'invitation_link', [
+        // A template with an image header gets the event's flyer; without a flyer that template can't go.
+        $linkTemplate = $event && $event->hasDigitalInvitation() && $guest->token ? WhatsAppTemplates::resolve('invitation_link') : null;
+        if ($linkTemplate && (!$linkTemplate['image'] || $media)) {
+            $sent = self::template($guest->phone, 'invitation_link', [
                 'nombre' => self::firstName($guest),
                 'anfitriones' => $hosts,
-            ], null, [], $guest->token);
+            ], $linkTemplate['image'] ? $media : null, [], $guest->token);
+            if (empty($sent['media_failed'])) {
+                return $sent;
+            }
         }
 
         // Event with a cover photo (and confirmed by the bot, not on a digital invitation page): the photo and the
