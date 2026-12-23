@@ -273,12 +273,17 @@ function Dashboard({ user, onLogout }) {
     };
 
     // Reminder to a guest who got the invitation but didn't answer (says the corrected number of places)
-    const handleSendReminder = async (guest) => {
-        const places = guest.passes || 1;
-        if (!window.confirm(`¿Enviar un recordatorio a ${guest.name}?\n\nLe pide que confirme e indica: Lugares reservados: ${places} ${places === 1 ? 'persona' : 'personas'}.`)) return;
-        const { json } = await apiFetch(`/api/guests/${guest.id}/reminder`, { method: 'POST' });
-        showToast(json?.message || 'No se pudo programar el recordatorio.');
-        if (activeEvent) loadGuests(activeEvent.id);
+    const handleSendReminder = (guest) => {
+        openReminderReview([guest], {
+            title: `Recordatorio a ${guest.name}`,
+            description: 'Le pide que confirme e indica la cantidad de lugares actual. Podés editar el texto antes de enviarlo.',
+            confirmLabel: 'Enviar recordatorio',
+            send: async (ids, text) => {
+                if (!ids.includes(guest.id)) return;
+                const { json } = await apiFetch(`/api/guests/${guest.id}/reminder`, { method: 'POST', body: JSON.stringify({ text }) });
+                showToast(json?.message || 'No se pudo programar el recordatorio.');
+            },
+        });
     };
 
     // Review window before bulk sends: who gets it, what, and how the message looks
@@ -394,28 +399,82 @@ function Dashboard({ user, onLogout }) {
         loadGuests(activeEvent.id);
     };
 
-    const handleRemindAllPending = () => {
-        if (!activeEvent) return;
-        const list = guests.filter((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone);
+    // Reminder review (all pending or one guest): the real message each one gets (approved template through the
+    // official API, the bot's text through the bot) and an editor to change the text before sending
+    const REMINDER_PLACEHOLDERS = [
+        { key: 'nombre', label: 'Nombre' },
+        { key: 'pareja', label: 'Anfitriones' },
+        { key: 'fecha_limite', label: 'Fecha límite' },
+        { key: 'lugar', label: 'Lugar' },
+        { key: 'lugares', label: 'Lugares' },
+        { key: 'link', label: 'Link invitación' },
+    ];
+    const openReminderReview = async (list, { title, description, confirmLabel, send }) => {
+        if (!activeEvent || list.length === 0) return;
+        const { ok, json } = await apiFetch(`/api/events/${activeEvent.id}/reminder-preview`, { method: 'POST', body: JSON.stringify({ guest_ids: list.map((g) => g.id) }) });
+        if (!ok || !json) {
+            showToast(json?.message || 'No se pudo preparar la vista previa del recordatorio.');
+            return;
+        }
+        const info = Object.fromEntries((json.guests || []).map((x) => [x.id, x]));
+        const channelTag = (x) => !x || x.channel !== 'cloud'
+            ? { tag: 'Bot', tagClass: 'bg-zinc-100 text-zinc-600' }
+            : { tag: x.in_window ? 'Oficial · texto' : 'Oficial · plantilla', tagClass: 'bg-emerald-100 text-emerald-700' };
+        // Edited text for one guest, as it arrives: placeholders filled; official API outside the 24 h window
+        // goes inside the "aviso" template (one paragraph, no buttons)
+        const render = (item, text) => {
+            const x = info[item.id];
+            if (!x) return text;
+            let out = Object.entries(x.vars || {}).reduce((t, [k, v]) => t.split(`{${k}}`).join(v), text.trim());
+            if (json.signature && !/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/i.test(out)) out += `\n\n${json.signature}`;
+            if (x.channel === 'cloud' && !x.in_window) {
+                const oneLine = out.replace(/\s*[\r\n\t]+\s*/g, ' · ').replace(/ {2,}/g, ' ');
+                out = json.notice_text
+                    ? json.notice_text.split('{{nombre}}').join(x.first_name).split('{{mensaje}}').join(oneLine)
+                    : oneLine;
+            }
+            return out;
+        };
+        const anyTemplate = (json.guests || []).some((x) => x.channel === 'cloud' && !x.in_window);
         setSendReview({
-            title: `Recordar a pendientes (${list.length})`,
-            description: 'Recibieron la invitación y todavía no respondieron. Cada recordatorio dice la cantidad de lugares actual. Salen de a uno, con pausas y respetando el cupo diario (los que ya tuvieron un recordatorio en las últimas 12 h se saltean).',
-            confirmLabel: 'Enviar recordatorios',
+            title,
+            description,
+            confirmLabel,
             items: list.map((g) => ({
                 id: g.id,
                 name: g.name,
                 phone: g.phone,
                 detail: peopleText(Math.max(1, g.passes || 1)) + (g.reminder_count ? ` · ${g.reminder_count} recordatorio(s) enviados` : ''),
-                tag: 'Recordatorio',
-                tagClass: 'bg-amber-100 text-amber-700',
-                preview: reminderPreview(g),
+                ...channelTag(info[g.id]),
+                preview: info[g.id]?.preview || reminderPreview(g),
             })),
-            onConfirm: async (ids) => {
-                const { json } = await apiFetch(`/api/events/${activeEvent.id}/send-bulk-queue`, { method: 'POST', body: JSON.stringify({ mode: 'reminder', guest_ids: ids }) });
-                showToast(json?.message || 'No se pudieron programar los recordatorios.');
+            editor: {
+                defaultText: json.default_text || '',
+                placeholders: REMINDER_PLACEHOLDERS,
+                hint: anyTemplate
+                    ? 'Con el texto editado, a quienes van por el WhatsApp oficial (etiqueta «Oficial · plantilla») les llega dentro del aviso aprobado por Meta: en un solo párrafo y sin los botones «Sí, voy» / «No voy a poder» (responden escribiendo). Sin editar, reciben el recordatorio con botones.'
+                    : null,
+                render,
+            },
+            onConfirm: async (ids, text) => {
+                await send(ids, text);
                 setSendReview(null);
-                setBulkTick((t) => t + 1);
                 loadGuests(activeEvent.id);
+            },
+        });
+    };
+
+    const handleRemindAllPending = () => {
+        if (!activeEvent) return;
+        const list = guests.filter((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone);
+        openReminderReview(list, {
+            title: `Recordar a pendientes (${list.length})`,
+            description: 'Recibieron la invitación y todavía no respondieron. Cada recordatorio dice la cantidad de lugares actual. Salen de a uno, con pausas y respetando el cupo diario (los que ya tuvieron un recordatorio en las últimas 12 h se saltean).',
+            confirmLabel: 'Enviar recordatorios',
+            send: async (ids, text) => {
+                const { json } = await apiFetch(`/api/events/${activeEvent.id}/send-bulk-queue`, { method: 'POST', body: JSON.stringify({ mode: 'reminder', guest_ids: ids, text }) });
+                showToast(json?.message || 'No se pudieron programar los recordatorios.');
+                setBulkTick((t) => t + 1);
             },
         });
     };
@@ -1052,7 +1111,8 @@ function Dashboard({ user, onLogout }) {
                 description={sendReview?.description}
                 items={sendReview?.items || []}
                 confirmLabel={sendReview?.confirmLabel || 'Enviar'}
-                onConfirm={(ids) => sendReview?.onConfirm(ids)}
+                editor={sendReview?.editor || null}
+                onConfirm={(ids, text) => sendReview?.onConfirm(ids, text)}
                 onClose={() => setSendReview(null)}
             />
 

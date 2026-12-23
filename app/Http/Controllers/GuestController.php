@@ -1112,8 +1112,9 @@ class GuestController extends Controller
      * sending window as the automatic reminders). The guest can answer 1 / 2 and it's processed
      * automatically; reminder_sent_at / reminder_count are updated when it goes out.
      */
-    public function sendReminder($id)
+    public function sendReminder(Request $request, $id)
     {
+        $request->validate(['text' => 'nullable|string|max:1500']);
         if (!\App\Services\WhatsAppGateway::automationEnabled()) {
             return response()->json(['message' => 'Los envíos automáticos de WhatsApp están desactivados. Podés escribirle a cada invitado desde el módulo WhatsApp.'], 423);
         }
@@ -1160,7 +1161,7 @@ class GuestController extends Controller
             'conversation_state' => 'awaiting_attendance',
         ]);
         Cache::forget("chat_closed:{$guest->id}");
-        \App\Jobs\SendWhatsAppMessageJob::dispatch($guest->id, 'reminder');
+        \App\Jobs\SendWhatsAppMessageJob::dispatch($guest->id, 'reminder', $request->input('text'));
 
         return response()->json([
             'message' => "Recordatorio en camino a {$guest->name}. Se envía por el WhatsApp del sistema respetando las pausas entre mensajes.",
@@ -1430,6 +1431,46 @@ class GuestController extends Controller
         ]);
     }
 
+    /**
+     * What each guest would get with a reminder, as it is really sent: by which number, the approved template's
+     * text (official API) or the bot's text, and the values to preview an edited text.
+     */
+    public function reminderPreview(Request $request, $eventId)
+    {
+        $event = Event::findOrFail($eventId);
+        if ($denied = $this->validateEventAccess($event)) {
+            return $denied;
+        }
+        $ids = array_filter((array) $request->input('guest_ids', []), 'is_numeric');
+        $guests = Guest::with('event')->where('event_id', $event->id)->whereIn('id', $ids)->get();
+        $Gateway = \App\Services\WhatsAppGateway::class;
+
+        $notice = \App\Services\WhatsAppTemplates::render('notice', ['nombre' => '{{nombre}}', 'mensaje' => '{{mensaje}}']);
+
+        return response()->json([
+            'default_text' => WhatsAppMessage::reminderTemplate($event),
+            'signature' => WhatsAppMessage::botSignature($event),
+            // Official API outside the 24 h window: an edited text goes inside this template
+            'notice_text' => $notice['text'] ?? null,
+            'guests' => $guests->map(function (Guest $guest) use ($Gateway) {
+                $channel = $Gateway::channelForInvitation($guest);
+                $inWindow = $channel === 'cloud' && $Gateway::inWindow((string) $guest->phone);
+                $template = $channel === 'cloud' ? \App\Services\WhatsAppTemplates::render('reminder', $Gateway::reminderParams($guest)) : null;
+                return [
+                    'id' => $guest->id,
+                    'channel' => $channel,
+                    'in_window' => $inWindow,
+                    'template' => $template['name'] ?? null,
+                    'preview' => $template
+                        ? $template['text'] . ($template['buttons'] ? "\n\n" . implode("\n", array_map(fn ($b) => "[ {$b} ]", $template['buttons'])) : '')
+                        : WhatsAppMessage::build($guest, 'reminder', $channel === 'cloud'),
+                    'first_name' => $Gateway::guestFirstName($guest),
+                    'vars' => WhatsAppMessage::placeholders($guest, $channel === 'cloud'),
+                ];
+            })->values(),
+        ]);
+    }
+
     public function sendBulkQueue(Request $request, $eventId)
     {
         if (!\App\Services\WhatsAppGateway::automationEnabled()) {
@@ -1442,6 +1483,9 @@ class GuestController extends Controller
 
         $mode = $request->input('mode', 'invitation') === 'reminder' ? 'reminder' : 'invitation';
         $guestIds = $request->input('guest_ids');
+        // Reminder edited before sending (same text for everyone, with placeholders such as {nombre})
+        $request->validate(['text' => 'nullable|string|max:1500']);
+        $customText = $mode === 'reminder' ? $request->input('text') : null;
 
         if ($mode === 'reminder' && $event->botOnlyTakesDocument()) {
             return response()->json(['message' => 'En este evento la asistencia se confirma por otro medio y el bot solo recibe la cédula: el recordatorio pediría responder 1 / 2 por WhatsApp, por eso no se envía.'], 422);
@@ -1494,7 +1538,7 @@ class GuestController extends Controller
                 ]);
             }
             Cache::forget("chat_closed:{$guest->id}");
-            SendWhatsAppMessageJob::dispatch($guest->id, $mode)->delay(now()->addSeconds($delay));
+            SendWhatsAppMessageJob::dispatch($guest->id, $mode, $customText)->delay(now()->addSeconds($delay));
             $delay += \App\Services\WhatsAppThrottle::randomGap();
         }
 

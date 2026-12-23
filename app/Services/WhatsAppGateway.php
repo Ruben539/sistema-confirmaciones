@@ -223,12 +223,7 @@ class WhatsAppGateway
         $buttons = ['1', '2'];
 
         if ($mode === 'reminder') {
-            $deadline = $event?->rsvpDeadline();
-            return self::template($guest->phone, 'reminder', [
-                'nombre' => self::firstName($guest),
-                'anfitriones' => $hosts,
-                'fecha_limite' => $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : 'la fecha indicada',
-            ], null, $buttons);
+            return self::template($guest->phone, 'reminder', self::reminderParams($guest), null, $buttons);
         }
 
         // Event with a digital invitation: the guest's own page in a "Visitar sitio web" button, no need to tap
@@ -276,6 +271,22 @@ class WhatsAppGateway
             'lugar' => $location !== '' ? $location : 'Por confirmar',
             'lugares' => $places === 1 ? '1 persona' : "{$places} personas",
         ], null, $event?->hasDigitalInvitation() ? [self::VIEW_INVITATION, '2'] : $buttons);
+    }
+
+    // Values of the reminder template ({{nombre}}, {{anfitriones}}, {{fecha_limite}}), also for its preview
+    public static function reminderParams(Guest $guest): array
+    {
+        $deadline = $guest->event?->rsvpDeadline();
+        return [
+            'nombre' => self::firstName($guest),
+            'anfitriones' => GuestMessages::hosts($guest->event),
+            'fecha_limite' => $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : 'la fecha indicada',
+        ];
+    }
+
+    public static function guestFirstName(Guest $guest): string
+    {
+        return self::firstName($guest);
     }
 
     // Entry pass (QR image). Cloud outside the 24 h window: the "pass" template with the QR as header

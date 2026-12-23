@@ -27,12 +27,15 @@ class SendWhatsAppMessageJob implements ShouldQueue
     protected $guestId;
     protected $messageMode;
     protected $queuedAt;
+    // Reminder text edited by the planner before sending (with placeholders); null = the usual reminder
+    protected $customText = null;
 
-    public function __construct($guestId, $messageMode = 'invitation')
+    public function __construct($guestId, $messageMode = 'invitation', ?string $customText = null)
     {
         $this->guestId = $guestId;
         $this->messageMode = $messageMode;
         $this->queuedAt = now()->timestamp;
+        $this->customText = $customText !== null && trim($customText) !== '' ? $customText : null;
     }
 
     /**
@@ -203,8 +206,18 @@ class SendWhatsAppMessageJob implements ShouldQueue
 
         // Through the bot, no automatic Maps link: links to people who don't have the number saved are what
         // gets reported as spam
-        $message = WhatsAppMessage::build($guest, $this->messageMode, $channel === 'cloud');
-        $result = WhatsAppGateway::sendInvitation($guest, $this->messageMode, $message, $mediaUrl, WhatsAppThrottle::sessionForEvent($guest->event), $channel);
+        if ($this->messageMode === 'reminder' && $this->customText) {
+            // Edited reminder: as written. Official API outside the 24 h window: inside the "notice" template
+            $message = WhatsAppMessage::render($guest, $this->customText, $channel === 'cloud');
+            $result = WhatsAppGateway::sendText($guest->phone, $message, null, [
+                'channel' => $channel,
+                'name' => WhatsAppGateway::guestFirstName($guest),
+                'session_id' => WhatsAppThrottle::sessionForEvent($guest->event),
+            ]);
+        } else {
+            $message = WhatsAppMessage::build($guest, $this->messageMode, $channel === 'cloud');
+            $result = WhatsAppGateway::sendInvitation($guest, $this->messageMode, $message, $mediaUrl, WhatsAppThrottle::sessionForEvent($guest->event), $channel);
+        }
 
         // "Auto" event and the official API can't send invitations (template missing / not approved, invalid
         // token...): not this guest's fault, it would fail for everyone. The official API is left aside for a

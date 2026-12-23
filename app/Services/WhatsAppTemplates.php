@@ -112,6 +112,38 @@ class WhatsAppTemplates
     }
 
     /**
+     * The text a guest receives with an action's template (for previews): body with the values in place and the
+     * labels of its buttons. null if there is no template for it. Values by name, in the order the system sends.
+     */
+    public static function render(string $action, array $params): ?array
+    {
+        $resolved = self::resolve($action);
+        $tpl = $resolved ? collect(self::all() ?? [])->first(fn ($t) => $t['name'] === $resolved['name'] && $t['language'] === $resolved['language']) : null;
+        if (!$tpl) {
+            return null;
+        }
+        $components = collect($tpl['components'] ?? []);
+        $values = array_values($params);
+        $fill = function (string $text) use ($params, $values) {
+            return preg_replace_callback('/\{\{\s*([a-z0-9_]+)\s*\}\}/', function ($m) use ($params, $values) {
+                return ctype_digit($m[1]) ? (string) ($values[(int) $m[1] - 1] ?? '') : (string) ($params[$m[1]] ?? '');
+            }, $text);
+        };
+        $header = $components->firstWhere('type', 'HEADER');
+        $footer = $components->firstWhere('type', 'FOOTER');
+
+        return [
+            'name' => $tpl['name'],
+            'text' => trim(
+                (($header['format'] ?? '') === 'TEXT' ? '*' . $fill((string) $header['text']) . "*\n\n" : '')
+                . $fill((string) ($components->firstWhere('type', 'BODY')['text'] ?? ''))
+                . ($footer ? "\n\n_" . $footer['text'] . '_' : '')
+            ),
+            'buttons' => collect($components->firstWhere('type', 'BUTTONS')['buttons'] ?? [])->pluck('text')->values()->all(),
+        ];
+    }
+
+    /**
      * What doesn't fit in a template for an action (empty = it fits): variables, image header, buttons.
      */
     public static function problems(array $tpl, array $spec): array

@@ -137,6 +137,65 @@ class WhatsAppMessage
         return $text;
     }
 
+    /**
+     * Reminder text with its placeholders ({nombre}, {pareja}, {lugar}, {link}, {lugares}, {fecha_limite}): what the
+     * planner starts from when editing the reminder before sending it.
+     */
+    public static function reminderTemplate(\App\Models\Event $event): string
+    {
+        $text = GuestMessages::reminder($event, '¡Hola {nombre}! 👋', '{fecha_limite}');
+        if (!$event->rsvpDeadline()) {
+            $text = preg_replace('/\n\n⏰[^\n]*\{fecha_limite\}[^\n]*/u', '', $text);
+        }
+        $line = "🎟️ Lugares reservados: *{lugares}*";
+        return preg_match('/^.*(?:respond|💌 Ingres)/imu', $text)
+            ? preg_replace('/^(.*(?:respond|💌 Ingres))/imu', $line . "\n\n$1", $text, 1)
+            : $text . "\n\n" . $line;
+    }
+
+    /**
+     * Values of the placeholders for a guest. $mapsLink false: only the address (writing first through the bot).
+     */
+    public static function placeholders(Guest $guest, bool $mapsLink = true): array
+    {
+        $event = $guest->event;
+        $places = max(1, (int) $guest->passes);
+        $rawLocation = $event->location ?? 'Por confirmar';
+        $deadline = $event->rsvpDeadline();
+
+        return [
+            'nombre' => $guest->name,
+            'pareja' => $event->couple_names ?? $event->title,
+            'lugar' => $mapsLink && $rawLocation !== 'Por confirmar' && !str_starts_with($rawLocation, 'http')
+                ? $rawLocation . "\n🗺️ Ver en Google Maps: https://maps.google.com/?q=" . urlencode($rawLocation)
+                : $rawLocation,
+            'link' => url('/confirmar/' . $guest->token),
+            'lugares' => $places > 1 ? "{$places} personas" : '1 persona',
+            'fecha_limite' => $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : 'la fecha indicada',
+        ];
+    }
+
+    // Line added to messages of events confirmed by the bot, so it's clear it is an automatic chat
+    public static function botSignature(\App\Models\Event $event): string
+    {
+        return $event->hasDigitalInvitation()
+            ? ''
+            : "🤖 _Soy el asistente automático de confirmaciones de " . GuestMessages::hosts($event) . " (chat automático)._";
+    }
+
+    // A text written by the planner (with placeholders) for this guest, as it is sent
+    public static function render(Guest $guest, string $template, bool $mapsLink = true): string
+    {
+        $values = self::placeholders($guest, $mapsLink);
+        $built = str_replace(array_map(fn ($k) => '{' . $k . '}', array_keys($values)), array_values($values), trim($template));
+
+        $signature = self::botSignature($guest->event);
+        if ($signature !== '' && !preg_match('/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/iu', $built)) {
+            $built .= "\n\n" . $signature;
+        }
+        return $built;
+    }
+
     private static function deadlineText($event): string
     {
         $deadline = $event->rsvpDeadline();

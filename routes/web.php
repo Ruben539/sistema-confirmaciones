@@ -136,6 +136,7 @@ Route::prefix('api')->group(function () {
         // Asistente de listas (IA): Claude propone las invitaciones de un Excel (tiene costo por uso)
         Route::post('/events/{eventId}/ai-list/analyze', [AiListController::class, 'analyze'])->middleware('throttle:20,1');
         Route::post('/events/{eventId}/send-bulk-queue', [GuestController::class, 'sendBulkQueue']);
+        Route::post('/events/{eventId}/reminder-preview', [GuestController::class, 'reminderPreview']);
         Route::post('/events/{eventId}/cancel-bulk-queue', [GuestController::class, 'cancelBulkQueue']);
         Route::get('/events/{eventId}/bulk-status', [GuestController::class, 'bulkStatus']);
         // Live refresh of the panel: versions of the guest list and conversations (see EventChangesController)

@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Send, X, Search } from 'lucide-react';
+import { Send, X, Search, Pencil, RotateCcw } from 'lucide-react';
 
 /**
  * Review before a bulk WhatsApp send: who gets it, what each one gets and how the message looks.
  * Everyone starts checked; unchecking leaves a guest out of this send.
  * items: [{ id, name, phone, detail, tag, tagClass, preview }]
+ * editor (optional): the text can be edited before sending, the same for everyone with placeholders.
+ *   { defaultText, placeholders: [{ key, label }], hint, render(item, text) } -> onConfirm(ids, text | null)
+ *   (null = not edited: the usual message)
  */
-export default function SendReviewModal({ open, title, description, items, confirmLabel, onConfirm, onClose }) {
+export default function SendReviewModal({ open, title, description, items, confirmLabel, onConfirm, onClose, editor = null }) {
     const [selected, setSelected] = useState([]);
+    const [editing, setEditing] = useState(false);
+    const [text, setText] = useState('');
     const [search, setSearch] = useState('');
     const [previewId, setPreviewId] = useState(null);
     const [sending, setSending] = useState(false);
@@ -17,8 +22,10 @@ export default function SendReviewModal({ open, title, description, items, confi
             setSelected(items.map((i) => i.id));
             setPreviewId(items[0]?.id ?? null);
             setSearch('');
+            setEditing(false);
+            setText(editor?.defaultText || '');
         }
-    }, [open, items]);
+    }, [open, items, editor]);
 
     const visible = useMemo(
         () => items.filter((i) => !search || i.name.toLowerCase().includes(search.toLowerCase())),
@@ -30,12 +37,16 @@ export default function SendReviewModal({ open, title, description, items, confi
     const toggle = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     const allChecked = selected.length === items.length;
     const preview = items.find((i) => i.id === previewId) || items[0];
+    const edited = Boolean(editor) && editing && text.trim() !== '' && text !== editor.defaultText;
+    const previewText = edited && preview ? editor.render(preview, text) : preview?.preview;
 
     const confirm = async () => {
         setSending(true);
-        await onConfirm(selected);
+        await onConfirm(selected, edited ? text : null);
         setSending(false);
     };
+
+    const insertPlaceholder = (key) => setText((t) => `${t}{${key}}`);
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-fade-in">
@@ -80,14 +91,53 @@ export default function SendReviewModal({ open, title, description, items, confi
                     </div>
 
                     {/* What */}
-                    <div className="md:col-span-2 p-4 flex flex-col min-h-0">
-                        <div className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">Mensaje que recibe {preview ? preview.name.split(' ')[0] : ''}</div>
-                        <div className="flex-1 overflow-y-auto rounded-2xl bg-[#e7ddd3] dark:bg-zinc-800 p-3">
-                            <div className="max-w-[95%] bg-[#d9fdd3] dark:bg-emerald-900/60 text-zinc-900 dark:text-white rounded-xl rounded-tr-sm p-3 text-xs whitespace-pre-line shadow-sm ml-auto">
-                                {preview?.preview || '—'}
+                    <div className="md:col-span-2 p-4 flex flex-col min-h-0 gap-3 overflow-y-auto">
+                        {editor && (
+                            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-700 p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Texto del mensaje</div>
+                                    {!editing ? (
+                                        <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700">
+                                            <Pencil className="w-3.5 h-3.5" /> Editar texto
+                                        </button>
+                                    ) : (
+                                        <button type="button" onClick={() => { setEditing(false); setText(editor.defaultText); }} className="flex items-center gap-1 text-[11px] font-bold text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+                                            <RotateCcw className="w-3.5 h-3.5" /> Usar el mensaje original
+                                        </button>
+                                    )}
+                                </div>
+                                {editing && (
+                                    <>
+                                        <textarea
+                                            value={text}
+                                            onChange={(e) => setText(e.target.value)}
+                                            rows={8}
+                                            maxLength={1500}
+                                            className="mt-2 w-full text-xs rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 outline-none focus:border-rose-400"
+                                        />
+                                        {editor.placeholders?.length > 0 && (
+                                            <div className="flex flex-wrap gap-1 mt-1.5">
+                                                {editor.placeholders.map((p) => (
+                                                    <button key={p.key} type="button" onClick={() => insertPlaceholder(p.key)} title={`Insertar {${p.key}}`} className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[10px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+                                                        {p.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {editor.hint && <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-2">{editor.hint}</p>}
+                                    </>
+                                )}
                             </div>
+                        )}
+                        <div className="flex flex-col min-h-[12rem] flex-1">
+                            <div className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">Mensaje que recibe {preview ? preview.name.split(' ')[0] : ''}</div>
+                            <div className="flex-1 overflow-y-auto rounded-2xl bg-[#e7ddd3] dark:bg-zinc-800 p-3">
+                                <div className="max-w-[95%] bg-[#d9fdd3] dark:bg-emerald-900/60 text-zinc-900 dark:text-white rounded-xl rounded-tr-sm p-3 text-xs whitespace-pre-line shadow-sm ml-auto">
+                                    {previewText || '—'}
+                                </div>
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-2">Tocá un invitado de la lista para ver su mensaje.</p>
                         </div>
-                        <p className="text-[11px] text-zinc-500 mt-2">Tocá un invitado de la lista para ver su mensaje.</p>
                     </div>
                 </div>
 
