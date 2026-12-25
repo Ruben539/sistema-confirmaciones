@@ -160,7 +160,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
         return $guest->whatsapp_status === 'sent';
     }
 
-    private function send(Guest $guest, WhatsAppThrottle $throttle, string $channel, bool $allowFallback = true): void
+    private function send(Guest $guest, WhatsAppThrottle $throttle, string $channel): void
     {
         if ($this->messageMode === 'correction') {
             $text = \App\Services\GuestMessages::countCorrection($guest, $guest->event);
@@ -231,12 +231,12 @@ class SendWhatsAppMessageJob implements ShouldQueue
             return;
         }
 
-        // "Auto" event and the bot is down / disconnected: send it through the official API instead of waiting
-        if (!$result['ok'] && !empty($result['retry']) && empty($result['uncertain']) && $allowFallback
-            && $channel === 'baileys' && !$guest->whatsapp_channel
-            && ($guest->event?->whatsapp_channel ?: 'auto') === 'auto' && WhatsAppGateway::cloudInvitationsAvailable()) {
-            Log::info("WhatsApp Job: bot unavailable, sending {$guest->name} through the official API.");
-            $this->send($guest, WhatsAppThrottle::forChannel('cloud', $guest->event), 'cloud', false);
+        // The bot failed and nothing was sent: back to the queue, and it goes out through the official API (with
+        // that number's own pace and daily limit) instead of waiting for the bot
+        if ($channel === 'baileys' && WhatsAppGateway::officialCanReplaceBot($guest, $result)) {
+            WhatsAppGateway::markBotDown((string) ($result['error'] ?? ''));
+            Log::info("WhatsApp Job: bot unavailable, {$guest->name} goes through the official API.");
+            $this->release(random_int(3, 10));
             return;
         }
 

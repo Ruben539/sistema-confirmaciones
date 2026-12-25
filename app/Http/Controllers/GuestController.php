@@ -1048,6 +1048,7 @@ class GuestController extends Controller
         }
 
         $retryWithBot = false;
+        $retryWithOfficial = false;
         try {
             $result = \App\Services\WhatsAppGateway::sendInvitation($guest, $mode, $message, $mediaUrl, WhatsAppThrottle::sessionForEvent($event), $channel);
 
@@ -1056,7 +1057,14 @@ class GuestController extends Controller
             if (!$result['ok'] && $channel === 'cloud' && \App\Services\WhatsAppGateway::cloudSetupError($result)
                 && ($event?->whatsapp_channel ?: 'auto') === 'auto' && !$request->attributes->get('bot_fallback')) {
                 \App\Services\WhatsAppGateway::markCloudInvitationsDown((string) ($result['error'] ?? ''));
-                $retryWithBot = true;
+                // Already came from the bot: it failed too
+                $retryWithBot = !$request->attributes->get('official_fallback');
+            }
+
+            // The bot failed and nothing was sent: this one goes through the official API right away
+            if ($channel === 'baileys' && \App\Services\WhatsAppGateway::officialCanReplaceBot($guest, $result)) {
+                \App\Services\WhatsAppGateway::markBotDown((string) ($result['error'] ?? ''));
+                $retryWithOfficial = true;
             }
 
             if ($result['ok']) {
@@ -1098,6 +1106,10 @@ class GuestController extends Controller
 
         if ($retryWithBot) {
             $request->attributes->set('bot_fallback', true);
+            return $this->sendWhatsAppApi($request, $id);
+        }
+        if ($retryWithOfficial) {
+            $request->attributes->set('official_fallback', true);
             return $this->sendWhatsAppApi($request, $id);
         }
 
@@ -1554,6 +1566,9 @@ class GuestController extends Controller
         $channelMode = $event->whatsapp_channel ?: 'auto';
         $cloudOk = \App\Services\WhatsAppGateway::cloudInvitationsAvailable();
         $botLeft = \App\Services\WhatsAppGateway::baileysQuotaLeft();
+        if ($channelMode === 'auto' && $cloudOk && \App\Services\WhatsAppGateway::botDown()) {
+            $botLeft = 0;
+        }
         $cloudLeft = $cloudOk ? max(0, config('whatsapp.cloud_daily_limit') - WhatsAppThrottle::forChannel('cloud', $event)->sentToday()) : 0;
         $remainingToday = match (true) {
             $channelMode === 'cloud' && $cloudOk => $cloudLeft,

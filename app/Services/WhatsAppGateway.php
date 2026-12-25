@@ -69,10 +69,10 @@ class WhatsAppGateway
         if ($guest->whatsapp_channel && ($guest->whatsapp_channel !== 'cloud' || self::cloudConfigured())) {
             // Talks to the official number but it can't send invitations now: in "auto" events the bot writes
             $officialDown = $guest->whatsapp_channel === 'cloud' && $mode === 'auto' && !self::cloudInvitationsAvailable();
-            // Talks to the bot but the bot can't write first today (daily quota used, or 0 to protect the
-            // number): the official API writes instead, so reminders don't wait forever. Not in "bot only" events.
+            // Talks to the bot but the bot can't write first now (daily quota used, 0 to protect the number, or
+            // it just failed to send): the official API writes instead, so reminders don't wait forever. Not in "bot only" events.
             $botFull = $guest->whatsapp_channel === 'baileys' && $mode !== 'baileys'
-                && self::baileysQuotaLeft() === 0 && self::cloudInvitationsAvailable();
+                && (self::baileysQuotaLeft() === 0 || self::botDown()) && self::cloudInvitationsAvailable();
             if (!$officialDown && !$botFull) {
                 return $guest->whatsapp_channel;
             }
@@ -84,7 +84,7 @@ class WhatsAppGateway
         if ($mode === 'baileys' || !self::cloudInvitationsAvailable()) {
             return 'baileys';
         }
-        return self::baileysQuotaLeft() > 0 ? 'baileys' : 'cloud';
+        return self::baileysQuotaLeft() > 0 && !self::botDown() ? 'baileys' : 'cloud';
     }
 
     private const CLOUD_DOWN_KEY = 'wa:cloud:invitations_down';
@@ -138,6 +138,35 @@ class WhatsAppGateway
             Log::warning("[WhatsApp Cloud] No se pueden enviar invitaciones por el WhatsApp oficial ({$error}): por una hora se usa el bot.");
         }
         Cache::put(self::CLOUD_DOWN_KEY, mb_substr($error, 0, 255), now()->addHour());
+    }
+
+    private const BOT_DOWN_KEY = 'wa:baileys:down';
+
+    // The bot failed to send a moment ago (disconnected, or WhatsApp rejects its messages)
+    public static function botDown(): bool
+    {
+        return Cache::has(self::BOT_DOWN_KEY);
+    }
+
+    /**
+     * The bot failed and surely sent nothing, and the official API can write to this guest instead. Not in
+     * "bot only" events, nor after a timeout (it may have been sent: the guest would get it twice).
+     */
+    public static function officialCanReplaceBot(Guest $guest, array $result): bool
+    {
+        return empty($result['ok']) && !empty($result['retry']) && empty($result['uncertain'])
+            && ($guest->event?->whatsapp_channel ?: 'auto') !== 'baileys'
+            && self::cloudInvitationsAvailable();
+    }
+
+    // Invitations and reminders go through the official API for half an hour (then the bot is tried again).
+    // A failed send doesn't use the bot's quota, so without this the bot would be chosen again forever.
+    public static function markBotDown(string $error): void
+    {
+        if (!self::botDown()) {
+            Log::warning("[WhatsApp Bot] No pudo enviar ({$error}): por media hora se usa el WhatsApp oficial.");
+        }
+        Cache::put(self::BOT_DOWN_KEY, true, now()->addMinutes(30));
     }
 
     // Invitations / reminders the bot can still send today (shared by all events: it is one number)
