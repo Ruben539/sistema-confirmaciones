@@ -221,6 +221,10 @@ Route::prefix('api')->group(function () {
         Route::get('/events/{eventId}/timing', [TimingController::class, 'show']);
         Route::post('/events/{eventId}/timing', [TimingController::class, 'save']);
         Route::post('/events/{eventId}/timing/upload', [TimingController::class, 'upload']);
+        // App móvil: un momento a la vez (el panel guarda la lista completa)
+        Route::post('/events/{eventId}/timing/items', [TimingController::class, 'storeItem']);
+        Route::put('/events/{eventId}/timing/items/{itemId}', [TimingController::class, 'updateItem']);
+        Route::delete('/events/{eventId}/timing/items/{itemId}', [TimingController::class, 'destroyItem']);
         Route::post('/events/{eventId}/timing/items/{itemId}/toggle', [TimingController::class, 'toggleItem']);
 
         // Contratos firmados de los eventos (confirmaciones = event, La Casita = casita). Solo admin

@@ -186,6 +186,10 @@ class GuestController extends Controller
             'adults' => 'nullable|integer|min:0|max:20',
             'youth' => 'nullable|integer|min:0|max:20',
             'children' => 'nullable|integer|min:0|max:20',
+            // Mobile app: only the amount of people, and a guest already confirmed or let in at the door
+            'passes' => 'nullable|integer|min:1|max:100',
+            'status' => 'nullable|in:pending,confirmed,declined,attended',
+            'dietary_restrictions' => 'nullable|string|max:255',
             'companions' => 'nullable|string|max:255',
             'members' => 'nullable|array|max:19',
             'members.*.name' => 'required|string|max:120',
@@ -234,6 +238,9 @@ class GuestController extends Controller
             if ($adults + $youth + $children < 1) {
                 return response()->json(['message' => 'La invitación debe incluir al menos una persona.'], 422);
             }
+        } elseif (isset($validated['passes'])) {
+            // Everyone in the category of the invited person (adults unless told otherwise)
+            [$adults, $youth, $children] = array_map(fn ($n) => $n * (int) $validated['passes'], [$adults, $youth, $children]);
         }
 
         $companions = trim($validated['companions'] ?? '');
@@ -253,6 +260,7 @@ class GuestController extends Controller
             'children' => $children,
             'companions' => $companions !== '' ? $companions : null,
             'table_number' => $table?->name,
+            'dietary_restrictions' => $validated['dietary_restrictions'] ?? null,
             'notes' => $validated['notes'] ?? null,
             'status' => 'pending',
             'token' => Str::random(32),
@@ -262,6 +270,22 @@ class GuestController extends Controller
             $guest->saveMembers($validated['members']);
         } else {
             $this->membersFromText($guest);
+        }
+
+        // Added already answered / inside: as an update, so it goes through the same rules as any other change
+        // (history, people inside, companions). The QR pass is NOT sent: guests added at the door get a made-up
+        // phone number, that may belong to someone else.
+        $status = $validated['status'] ?? 'pending';
+        if ($status !== 'pending') {
+            $guest->update(['status' => $status] + (in_array($status, ['confirmed', 'attended'], true) ? [
+                'confirmed_adults' => $adults,
+                'confirmed_youth' => $youth,
+                'confirmed_children' => $children,
+            ] : []) + ($status === 'attended' ? ['attended_at' => now()] : []));
+            if ($status !== 'declined') {
+                \App\Services\EventMilestoneService::checkMilestone($guest->event_id);
+            }
+            $guest->refresh();
         }
 
         return response()->json([
@@ -846,6 +870,8 @@ class GuestController extends Controller
             $validated['document_number'] = $doc !== '' ? mb_substr($doc, 0, 40) : null;
         }
 
+        $validated = $this->peopleFromPasses($guest, $validated);
+
         if (array_key_exists('table_number', $validated)) {
             [$table] = Table::ensureExists($guest->event_id, $validated['table_number'], (int) $guest->passes);
             $validated['table_number'] = $table?->name;
@@ -1247,6 +1273,45 @@ class GuestController extends Controller
         foreach ($people as $i => $person) {
             $guest->members()->create(['event_id' => $guest->event_id, 'name' => $person['name'], 'category' => $person['category'], 'position' => $i]);
         }
+    }
+
+    /**
+     * The mobile app edits only the amount of people ("passes"): it becomes adults / youth / children, which
+     * is what the totals are made of. Extra people are adults; when there are fewer, adults go first (one
+     * stays), then children, then youth. A guest who had confirmed for everyone stays confirmed for everyone;
+     * one who confirmed for fewer keeps that amount (never more than the places: see Guest::booted).
+     */
+    private function peopleFromPasses(Guest $guest, array $validated): array
+    {
+        if (!isset($validated['passes']) || array_intersect(['adults', 'youth', 'children'], array_keys($validated))) {
+            return $validated;
+        }
+        $passes = (int) $validated['passes'];
+        unset($validated['passes']);
+        $people = ['adults' => (int) $guest->adults, 'youth' => (int) $guest->youth, 'children' => (int) $guest->children];
+        $before = array_sum($people);
+        if ($passes === $before) {
+            return $validated;
+        }
+
+        if ($passes > $before) {
+            $people['adults'] += $passes - $before;
+        } else {
+            $extra = $before - $passes;
+            foreach (['adults' => 1, 'children' => 0, 'youth' => 0] as $key => $keep) {
+                $less = min($extra, max(0, $people[$key] - $keep));
+                $people[$key] -= $less;
+                $extra -= $less;
+            }
+        }
+
+        $sentConfirmed = array_intersect(['confirmed_adults', 'confirmed_youth', 'confirmed_children', 'confirmed_passes'], array_keys($validated));
+        if (!$sentConfirmed && (int) $guest->confirmed_passes > 0 && (int) $guest->confirmed_passes === $before) {
+            foreach ($people as $key => $n) {
+                $validated["confirmed_{$key}"] = $n;
+            }
+        }
+        return $people + $validated;
     }
 
     /**
