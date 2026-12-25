@@ -39,8 +39,10 @@ class ConversationController extends Controller
 
         $guests = Guest::where('event_id', $event->id)
             ->whereNotNull('last_message_at')
-            ->orderByDesc('needs_reply')
+            // Like WhatsApp: the chat with the latest message first, sent or received (the ones waiting for a
+            // person keep their mark and their filter)
             ->orderByDesc('last_message_at')
+            ->orderByDesc('id')
             ->get(['id', 'name', 'phone', 'status', 'table_number', 'last_message_at', 'unread_messages', 'needs_reply', 'whatsapp_channel', 'whatsapp_session']);
 
         // Last message of each conversation in one query

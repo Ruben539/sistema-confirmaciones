@@ -305,4 +305,35 @@ class WhatsAppConversationTest extends TestCase
         $guest->refresh()->update(['unread_messages' => 0]);
         $this->getJson($url)->assertJsonCount(0, 'waiting');
     }
+
+    public function test_chats_are_listed_by_their_latest_message_like_whatsapp(): void
+    {
+        config()->set('whatsapp.bot_url', 'http://bot.test/lead');
+        config()->set('whatsapp.baileys_daily_limit', 30);
+        Http::fake(['bot.test/*' => Http::response(['responseExSave' => ['key' => ['id' => 'A', 'remoteJid' => 'x']]], 200)]);
+        $guest = $this->makeGuest(['whatsapp_channel' => 'baileys']);
+        $other = Guest::create(['event_id' => $guest->event_id, 'name' => 'Mario Olmedo', 'phone' => '595981000222', 'adults' => 1, 'status' => 'pending', 'token' => 'TOK-CHAT-2', 'whatsapp_channel' => 'baileys']);
+        $this->actingAs(User::find($guest->event->user_id), 'sanctum');
+        $order = fn () => array_column($this->getJson("/api/events/{$guest->event_id}/conversations")->assertOk()->json('conversations'), 'guest_id');
+
+        // Waiting for a person
+        $this->says('quiero hablar con alguien de la organización, hay estacionamiento?');
+        $this->assertTrue((bool) $guest->fresh()->needs_reply);
+        $this->assertSame([$guest->id], $order());
+
+        // An invitation just sent goes first, above the one waiting
+        $this->travel(1)->minutes();
+        $this->postJson("/api/guests/{$other->id}/send-auto", ['skip_throttle' => true])->assertOk();
+        $this->assertSame([$other->id, $guest->id], $order());
+
+        // The guest writes again: up
+        $this->travel(1)->minutes();
+        $this->says('hola?');
+        $this->assertSame([$guest->id, $other->id], $order());
+
+        // Answered by hand from the panel: up
+        $this->travel(1)->minutes();
+        $this->postJson("/api/guests/{$other->id}/conversation", ['message' => 'Hola, ¿te llegó la invitación?'])->assertCreated();
+        $this->assertSame([$other->id, $guest->id], $order());
+    }
 }
