@@ -111,6 +111,8 @@ Route::prefix('api')->group(function () {
         Route::post('/guests/{guestId}/conversation/resolve', [ConversationController::class, 'resolve']);
         Route::put('/guest-messages/{messageId}', [ConversationController::class, 'editMessage']);
         Route::delete('/guests/{guestId}/conversation', [ConversationController::class, 'destroyConversation']);
+        // App móvil: revisa en segundo plano qué invitados esperan una respuesta (aviso en el celular)
+        Route::get('/messages/waiting', [ConversationController::class, 'waiting'])->middleware('throttle:60,1');
         Route::get('/messages/stats', [ConversationController::class, 'stats']);
         Route::post('/messages/purge', [ConversationController::class, 'purge']);
 

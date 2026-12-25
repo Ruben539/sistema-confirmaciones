@@ -77,6 +77,41 @@ class ConversationController extends Controller
     }
 
     /**
+     * Unread chats the bot left to a person, in all the user's events: the app asks in the background and
+     * shows a notification for the ones that are new (by message_id, the guest's last message).
+     */
+    public function waiting()
+    {
+        $user = Auth::user();
+        $guests = Guest::with('event')
+            ->where('needs_reply', true)
+            ->where('unread_messages', '>', 0)
+            // Older ones were already seen in the panel or are no longer news
+            ->where('last_message_at', '>=', now()->subDays(2))
+            ->when(!$user->isAdmin(), fn ($q) => $q->whereHas('event', fn ($q) => $q->where('user_id', $user->id)))
+            ->orderByDesc('last_message_at')
+            ->limit(50)
+            ->get()
+            ->filter(fn (Guest $g) => $g->event && $user->canAccessEvent($g->event));
+
+        $lastIds = GuestMessage::whereIn('guest_id', $guests->pluck('id'))->where('direction', 'in')
+            ->select(DB::raw('MAX(id) as id'))->groupBy('guest_id')->pluck('id');
+        $last = GuestMessage::whereIn('id', $lastIds)->get()->keyBy('guest_id');
+
+        return response()->json([
+            'waiting' => $guests->filter(fn ($g) => $last->has($g->id))->map(fn ($g) => [
+                'guest_id' => $g->id,
+                'name' => $g->name,
+                'event_id' => $g->event_id,
+                'event' => $g->event->couple_names ?: $g->event->title,
+                'unread' => (int) $g->unread_messages,
+                'message_id' => $last[$g->id]->id,
+                'text' => mb_strimwidth($last[$g->id]->body, 0, 180, '…'),
+            ])->values(),
+        ]);
+    }
+
+    /**
      * Full conversation of a guest (latest 300 messages). Opening it marks it as read.
      */
     public function show($guestId)

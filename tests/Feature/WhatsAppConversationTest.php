@@ -275,4 +275,34 @@ class WhatsAppConversationTest extends TestCase
         $this->postJson($url, ['message' => '¡Buenas Belen Ezquer! 👋 Te invito', 'confirm_name' => true])->assertCreated();
         $this->postJson($url, ['message' => 'Hola Benjamin, ¿nos pasás tu cédula?'])->assertCreated();
     }
+
+    public function test_app_gets_the_chats_waiting_for_a_person(): void
+    {
+        $guest = $this->makeGuest();
+        $planner = User::find($guest->event->user_id);
+        $url = '/api/messages/waiting';
+
+        // Solved by the bot: nobody has to be told
+        $this->says('1');
+        $this->actingAs($planner, 'sanctum');
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'waiting');
+
+        $this->says('quiero hablar con alguien de la organización, hay estacionamiento?');
+        $this->getJson($url)->assertJsonCount(1, 'waiting')
+            ->assertJsonPath('waiting.0.guest_id', $guest->id)
+            ->assertJsonPath('waiting.0.event_id', $guest->event_id)
+            ->assertJsonPath('waiting.0.message_id', GuestMessage::where('direction', 'in')->max('id'));
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->getJson($url)->assertJsonCount(1, 'waiting');
+        $this->actingAs(User::factory()->create(['role' => 'planner']), 'sanctum');
+        $this->getJson($url)->assertJsonCount(0, 'waiting');
+        $this->actingAs(User::factory()->create(['role' => 'hostess']), 'sanctum');
+        $this->getJson($url)->assertForbidden();
+
+        // Opened by someone: no longer waiting
+        $this->actingAs($planner, 'sanctum');
+        $guest->refresh()->update(['unread_messages' => 0]);
+        $this->getJson($url)->assertJsonCount(0, 'waiting');
+    }
 }
