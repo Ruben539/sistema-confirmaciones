@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Runs after auth:sanctum on every panel / app route:
  * - Deactivated users are rejected (their old sessions and tokens stop working right away).
  * - Hostesses (anfitrionas) can only call the routes of their job: guest list, door check-in,
- *   bracelets at the door, table change, express add and guest history. Everything else (including any route added
+ *   bracelets at the door, table change, express add, guest history and the event's internal team channel. Everything else (including any route added
  *   in the future) answers 403, so a new role never gets full access by accident.
  *   Which events they can touch is checked in each controller with User::canAccessEvent().
  */
@@ -33,6 +33,10 @@ class EnforceRoleAccess
         'POST api/bracelets/scan',
         'POST api/bracelets/{id}/unlink',
         'POST api/bracelets/{id}/revoke',
+        // Internal channel with the planner. "changes" only gives them the counters of this channel.
+        'GET api/events/{eventId}/changes',
+        'GET api/events/{eventId}/team-messages',
+        'POST api/events/{eventId}/team-messages',
         // Download the mobile app
         'GET api/app-releases',
         'GET api/app-releases/{id}/download',

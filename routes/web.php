@@ -11,6 +11,7 @@ use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\AppReleaseController;
 use App\Http\Controllers\PlannerController;
 use App\Http\Controllers\TableController;
+use App\Http\Controllers\TeamChannelController;
 use App\Http\Controllers\PlanRequestController;
 use App\Http\Controllers\TimingController;
 use App\Http\Controllers\EventTypeController;
@@ -115,6 +116,11 @@ Route::prefix('api')->group(function () {
         Route::get('/messages/waiting', [ConversationController::class, 'waiting'])->middleware('throttle:60,1');
         Route::get('/messages/stats', [ConversationController::class, 'stats']);
         Route::post('/messages/purge', [ConversationController::class, 'purge']);
+
+        // App móvil: canal interno del evento (puerta ↔ planner, no sale por WhatsApp) y radar de todos los eventos
+        Route::get('/events/live-summary', [TeamChannelController::class, 'liveSummary'])->middleware('throttle:60,1');
+        Route::get('/events/{eventId}/team-messages', [TeamChannelController::class, 'index'])->middleware('throttle:120,1');
+        Route::post('/events/{eventId}/team-messages', [TeamChannelController::class, 'store'])->middleware('throttle:60,1');
 
         // Aplicación móvil: el admin sube el APK, planners y anfitrionas lo descargan
         Route::get('/app-releases', [AppReleaseController::class, 'index']);
