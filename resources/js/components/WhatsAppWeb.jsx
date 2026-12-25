@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Send, ArrowLeft, Plus, X, Bot, Phone, Check, Pencil } from 'lucide-react';
-import { apiFetch } from '../api';
+import { apiFetch, sendGuestMessage } from '../api';
 
 
 const STATUS = {
@@ -132,16 +132,13 @@ export default function WhatsAppWeb({ event, guests = [], user, showToast, refre
         const text = draft.trim();
         if (!isEventActive || !text || !openId || sending) return;
         setSending(true);
-        const { ok, json } = await apiFetch(`/api/guests/${openId}/conversation`, {
-            method: 'POST',
-            body: JSON.stringify({ message: text }),
-        });
+        const { ok, json, cancelled } = await sendGuestMessage(openId, text);
         setSending(false);
         if (ok) {
             setDraft('');
             loadThread(openId);
             loadChats();
-        } else {
+        } else if (!cancelled) {
             showToast && showToast(json?.message || 'No se pudo enviar el mensaje.');
         }
     };

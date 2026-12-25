@@ -1124,6 +1124,9 @@ class GuestController extends Controller
         if ($event && ($denied = $this->validateEventAccess($event, true))) {
             return $denied;
         }
+        if ($error = WhatsAppMessage::bracesError($request->input('text'))) {
+            return response()->json(['message' => $error, 'guest' => $guest], 422);
+        }
 
         if ($guest->status !== 'pending') {
             return response()->json([
@@ -1486,6 +1489,9 @@ class GuestController extends Controller
         // Reminder edited before sending (same text for everyone, with placeholders such as {nombre})
         $request->validate(['text' => 'nullable|string|max:1500']);
         $customText = $mode === 'reminder' ? $request->input('text') : null;
+        if ($error = WhatsAppMessage::bracesError($customText)) {
+            return response()->json(['message' => $error], 422);
+        }
 
         if ($mode === 'reminder' && $event->botOnlyTakesDocument()) {
             return response()->json(['message' => 'En este evento la asistencia se confirma por otro medio y el bot solo recibe la cédula: el recordatorio pediría responder 1 / 2 por WhatsApp, por eso no se envía.'], 422);

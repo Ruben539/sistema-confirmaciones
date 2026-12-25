@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Event;
+use App\Models\Guest;
+use App\Models\GuestMessage;
+use App\Models\User;
+use App\Services\WhatsAppMessage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * Real conversation that went wrong (24/12): the bot repeated itself to questions and to "ok, si voy", and
+ * stopped listening when a person of the organization wrote in the chat.
+ */
+class WhatsAppConversationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function makeGuest(array $overrides = []): Guest
+    {
+        Http::preventStrayRequests();
+        config()->set('whatsapp.automation', true);
+        config()->set('whatsapp.webhook_secret', null);
+        config()->set('services.openai.api_key', null);
+
+        $event = Event::create([
+            'user_id' => User::factory()->create(['role' => 'planner'])->id,
+            'title' => 'Quince de Rihana',
+            'couple_names' => 'Rihana Ruiz',
+            'event_type' => 'quince',
+            'event_date' => now()->addMonth()->toDateString(),
+            'rsvp_deadline_date' => now()->addDays(5)->toDateString(),
+            'status' => 'active',
+            'is_enabled' => true,
+            'rsvp_fields' => ['bot_document' => true],
+        ]);
+
+        return Guest::create(array_merge([
+            'event_id' => $event->id,
+            'name' => 'Benjamin Otazu',
+            'phone' => '595981123456',
+            'adults' => 1,
+            'youth' => 0,
+            'children' => 0,
+            'status' => 'pending',
+            'token' => 'TOK-CHAT-1',
+        ], $overrides));
+    }
+
+    private function says(string $message): ?string
+    {
+        return $this->postJson('/api/rsvp/incoming-whatsapp', [
+            'phone' => '595981123456', 'message' => $message, 'channel' => 'baileys',
+        ])->assertOk()->json('reply');
+    }
+
+    private function plannerWrites(Guest $guest, string $body = 'Aguardamos tu cédula'): void
+    {
+        GuestMessage::create(['event_id' => $guest->event_id, 'guest_id' => $guest->id, 'direction' => 'out', 'author' => 'planner', 'body' => $body]);
+    }
+
+    public function test_the_whole_conversation_without_ai(): void
+    {
+        $guest = $this->makeGuest();
+
+        $reply = $this->says('hasta cuando hay tiempo de responder');
+        $this->assertStringContainsString(now()->addDays(5)->locale('es')->isoFormat('D [de] MMMM'), $reply);
+        $this->assertSame('pending', $guest->fresh()->status);
+
+        $reply = $this->says('yo tengo un valido para darle a alguien?');
+        $this->assertStringContainsString('*1 persona*', $reply);
+        $this->assertTrue((bool) $guest->fresh()->needs_reply);
+
+        $this->assertStringContainsString('pase de ingreso', $this->says('ok, si voy'));
+        $this->assertSame('confirmed', $guest->fresh()->status);
+
+        $this->assertStringContainsString('número de cédula', $this->says('ninguna'));
+
+        $reply = $this->says('yo ya confirme');
+        $this->assertStringContainsString('ya está confirmada', $reply);
+        $this->assertStringContainsString('número de cédula', $reply);
+
+        $this->says('1234567');
+        $this->assertSame('1234567', $guest->fresh()->document_number);
+        $this->assertSame('completed', $guest->fresh()->conversation_state);
+    }
+
+    public static function yesMessages(): array
+    {
+        return array_map(fn ($m) => [$m], ['ok, si voy', 'Dale, voy!', 'hola! sí, ahí estaremos', 'ok si', 'Claro que sí, cuenten conmigo 🎉', 'si, voy a poder ir']);
+    }
+
+    #[DataProvider('yesMessages')]
+    public function test_plain_yes_confirms(string $message): void
+    {
+        $guest = $this->makeGuest();
+        $this->says($message);
+        $this->assertSame('confirmed', $guest->fresh()->status);
+    }
+
+    public static function notYesMessages(): array
+    {
+        return array_map(fn ($m) => [$m], ['ok, si puedo voy', 'dale, si voy les aviso', 'ok gracias', 'dale', 'hola, si voy puedo llevar a mi novia?', 'ok, vamos a ver', 'ok, creo que si']);
+    }
+
+    #[DataProvider('notYesMessages')]
+    public function test_anything_else_does_not_confirm(string $message): void
+    {
+        $guest = $this->makeGuest();
+        $this->says($message);
+        $this->assertSame('pending', $guest->fresh()->status);
+    }
+
+    public function test_ok_but_not_going_is_a_decline(): void
+    {
+        $guest = $this->makeGuest();
+        $this->says('ok, no voy');
+        $this->assertSame('declined', $guest->fresh()->status);
+    }
+
+    public function test_bot_stays_active_after_a_person_writes(): void
+    {
+        $guest = $this->makeGuest();
+        $this->plannerWrites($guest, 'Hola Benjamin, soy Cyn de la organización');
+
+        $this->assertStringContainsString('Podés responder hasta', $this->says('hasta cuando puedo responder?'));
+        $this->assertStringContainsString('pase de ingreso', $this->says('ok, si voy'));
+        $this->assertSame('confirmed', $guest->fresh()->status);
+
+        $this->plannerWrites($guest, 'Genial!');
+        $this->assertStringContainsString('número de cédula', $this->says('soy celiaco'));
+        $this->assertSame('soy celiaco', $guest->fresh()->dietary_restrictions);
+
+        $this->plannerWrites($guest, 'Aguardamos tu número de cédula para completar la confirmación');
+        $this->assertStringContainsString('ya está confirmada', $this->says('yo ya confirme'));
+
+        $reply = $this->says('1.234.567');
+        $this->assertStringContainsString('1234567', $reply);
+        $this->assertStringNotContainsString('finaliza acá', $reply);
+        $this->assertSame('1234567', $guest->fresh()->document_number);
+
+        // Changes their mind with a person in the chat
+        $this->plannerWrites($guest, 'Gracias, te esperamos');
+        $this->assertNotNull($this->says('al final no voy a poder ir'));
+        $this->assertSame('declined', $guest->fresh()->status);
+    }
+
+    public function test_answers_to_a_person_are_not_taken_by_the_bot(): void
+    {
+        $guest = $this->makeGuest();
+        $this->plannerWrites($guest, 'tenemos agendado este número como benjamin otazu, ¿es correcto?');
+        $this->assertNull($this->says('si'));
+        $this->assertSame('pending', $guest->fresh()->status);
+        $this->assertTrue((bool) $guest->fresh()->needs_reply);
+
+        $this->assertNull($this->says('hola q tal, yo no soy belen ezquer'));
+        $this->assertNull($this->says('no puedo ahora, despues te paso'));
+        $this->assertSame('pending', $guest->fresh()->status);
+
+        // The person asks what the bot needs to know
+        $this->plannerWrites($guest, '¿Vas a venir a la fiesta?');
+        $this->assertNotNull($this->says('si'));
+        $this->assertSame('confirmed', $guest->fresh()->status);
+
+        // Asking the menu: talking to the person is not a menu
+        $this->plannerWrites($guest, '¿Este es tu número?');
+        $this->assertNull($this->says('si, es mi numero'));
+        $this->assertNull($guest->fresh()->dietary_restrictions);
+        $this->assertSame('awaiting_dietary', $guest->fresh()->conversation_state);
+    }
+
+    public function test_bot_speaks_normally_once_it_was_the_last_to_write(): void
+    {
+        $guest = $this->makeGuest();
+        $this->plannerWrites($guest, '¿es correcto tu número?');
+        $this->travel(3)->hours();
+        GuestMessage::logOutgoing($guest, 'Recordatorio: respondé 1 o 2');
+        $this->says('si');
+        $this->assertSame('confirmed', $guest->fresh()->status);
+    }
+
+    private function aiDecides(array $decision): void
+    {
+        config()->set('services.openai.api_key', 'test');
+        config()->set('whatsapp.ai_enabled', true);
+        Http::fake(['*/chat/completions' => Http::response(['choices' => [['message' => ['content' => json_encode($decision + [
+            'headcount' => null, 'dietary' => null, 'no_dietary' => false, 'needs_human' => false, 'important_note' => null, 'reply' => '',
+        ])]]]])]);
+    }
+
+    public function test_ai_knows_a_person_is_chatting_and_can_stay_silent(): void
+    {
+        $guest = $this->makeGuest();
+        $this->plannerWrites($guest, 'Buenas tardes, soy Cyn');
+        $this->aiDecides(['action' => 'stay_silent']);
+
+        $this->assertNull($this->says('hola Cyn, un gusto'));
+        $this->assertTrue((bool) $guest->fresh()->needs_reply);
+        Http::assertSent(fn ($r) => collect($r['messages'])->where('role', 'system')->contains(fn ($m) => str_contains($m['content'], 'Una persona de la organización le escribió al invitado: Buenas tardes')));
+    }
+
+    public function test_ai_mistake_with_a_bare_yes_does_not_confirm(): void
+    {
+        $guest = $this->makeGuest();
+        $this->plannerWrites($guest, '¿es correcto tu número?');
+        $this->aiDecides(['action' => 'confirm', 'reply' => '¡Qué alegría!']);
+
+        $this->assertNull($this->says('si'));
+        $this->assertSame('pending', $guest->fresh()->status);
+    }
+
+    public function test_ai_answers_event_questions_with_a_person_in_the_chat(): void
+    {
+        $guest = $this->makeGuest();
+        $this->plannerWrites($guest, 'Hola Benjamin');
+        $this->aiDecides(['action' => 'event_question', 'reply' => 'La vestimenta es formal.']);
+
+        $this->assertStringContainsString('formal', $this->says('como hay que ir vestido?'));
+    }
+
+    public function test_other_numbers_are_not_taken_while_a_person_is_chatting(): void
+    {
+        $guest = $this->makeGuest(['status' => 'confirmed', 'conversation_state' => 'completed']);
+        $this->plannerWrites($guest);
+
+        $this->assertNull($this->says('ya transferí 500000 para el regalo'));
+        $this->assertNull($guest->fresh()->document_number);
+        $this->assertNotNull($this->says('mi cédula es 1234567'));
+        $this->assertSame('1234567', $guest->fresh()->document_number);
+    }
+
+    public function test_ai_question_about_places_always_reaches_a_person(): void
+    {
+        $guest = $this->makeGuest();
+        config()->set('services.openai.api_key', 'test');
+        config()->set('whatsapp.ai_enabled', true);
+        Http::fake(['*/chat/completions' => Http::response(['choices' => [['message' => ['content' => json_encode([
+            'action' => 'event_question', 'headcount' => null, 'dietary' => null, 'no_dietary' => false,
+            'needs_human' => false, 'important_note' => null, 'reply' => 'Tu invitación es para 1 persona.',
+        ])]]]])]);
+
+        $this->says('yo tengo un valido para darle a alguien?');
+        $this->assertTrue((bool) $guest->fresh()->needs_reply);
+    }
+
+    public function test_reminder_with_leftover_braces_is_not_sent(): void
+    {
+        $this->assertNull(WhatsAppMessage::bracesError(null));
+        $this->assertNull(WhatsAppMessage::bracesError('Hola {nombre}, hasta el {fecha_limite}'));
+        $this->assertStringContainsString('{28 de diciembre}', WhatsAppMessage::bracesError('hasta el {28 de diciembre}'));
+
+        $guest = $this->makeGuest(['whatsapp_status' => 'sent']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        foreach (["/api/guests/{$guest->id}/reminder", "/api/events/{$guest->event_id}/send-bulk-queue"] as $url) {
+            $this->postJson($url, ['mode' => 'reminder', 'text' => 'Confirmá hasta el {28 de diciembre}'])->assertStatus(422);
+        }
+        $this->assertNull($guest->fresh()->reminder_sent_at);
+    }
+
+    public function test_message_naming_another_guest_asks_before_sending(): void
+    {
+        $guest = $this->makeGuest(['whatsapp_status' => 'sent', 'whatsapp_channel' => 'baileys']);
+        Guest::create(['event_id' => $guest->event_id, 'name' => 'Belén Ezquer', 'phone' => '595981999999', 'token' => 'TOK-CHAT-2']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        Http::fake(['*' => Http::response(['responseExSave' => ['key' => ['id' => 'X']]])]);
+        $url = "/api/guests/{$guest->id}/conversation";
+
+        $this->postJson($url, ['message' => '¡Buenas Belen Ezquer! 👋 Te invito'])->assertStatus(409)->assertJson(['needs_confirmation' => true]);
+        Http::assertNothingSent();
+
+        $this->postJson($url, ['message' => '¡Buenas Belen Ezquer! 👋 Te invito', 'confirm_name' => true])->assertCreated();
+        $this->postJson($url, ['message' => 'Hola Benjamin, ¿nos pasás tu cédula?'])->assertCreated();
+    }
+}

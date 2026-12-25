@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, Trash2, CheckCircle2, Bot, User, Search, ArrowLeft, Database, X, AlertCircle } from 'lucide-react';
-import { apiFetch } from '../api';
+import { apiFetch, sendGuestMessage } from '../api';
 
 const STATUS = {
     confirmed: { label: 'Confirmado', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' },
@@ -95,16 +95,13 @@ export default function MessagesInbox({ event, user, showToast, onUnreadChange, 
         e.preventDefault();
         if (!isEventActive || !draft.trim() || !openGuestId) return;
         setSending(true);
-        const { ok, json } = await apiFetch(`/api/guests/${openGuestId}/conversation`, {
-            method: 'POST',
-            body: JSON.stringify({ message: draft.trim() }),
-        });
+        const { ok, json, cancelled } = await sendGuestMessage(openGuestId, draft.trim());
         setSending(false);
         if (ok) {
             setDraft('');
             loadThread(openGuestId);
             loadList();
-        } else {
+        } else if (!cancelled) {
             toast(json?.message || 'No se pudo enviar el mensaje.');
         }
     };

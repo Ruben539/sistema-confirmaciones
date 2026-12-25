@@ -609,6 +609,7 @@ class RsvpController extends Controller
             // the panel: everything goes through one WhatsApp number, so that is where a person reads and answers
             $this->needsPerson = false;
             $this->aiNote = null;
+            $this->detectPersonChatting($guest);
             // Automation off: nothing answers automatically; the message is saved for the panel's "WhatsApp" module
             $isDigitalInvitation = (bool) $guest->event?->hasDigitalInvitation();
             $isCloudViewInvitationButton = $isDigitalInvitation
@@ -643,6 +644,7 @@ class RsvpController extends Controller
                 $stateBefore = $guest->status === 'pending' ? 'awaiting_attendance' : ($guest->conversation_state ?? 'awaiting_attendance');
                 $response = $this->replyToGuest($guest, $message);
                 $response = $this->askDocumentIfNeeded($guest, $stateBefore, $response);
+                $response = $this->leaveToPersonIfChatting($message, $response);
             }
             $data = $response->getData(true);
             $botReply = $data['reply'] ?? null;
@@ -781,12 +783,6 @@ class RsvpController extends Controller
             return response()->json(['processed' => false, 'reason' => 'Document-only bot: ID number already registered, chat finished']);
         }
 
-        // A person of the organization is chatting with this guest: the bot stays out of it
-        $plannerChatting = \App\Models\GuestMessage::where('guest_id', $guest->id)
-            ->where('author', 'planner')
-            ->where('created_at', '>=', now()->subHours(2))
-            ->exists();
-
         $document = self::documentFromText($message);
         if ($document !== null) {
             $guest->update(['document_number' => $document]);
@@ -794,11 +790,13 @@ class RsvpController extends Controller
             return response()->json(array_filter([
                 'processed' => true,
                 'reason' => 'Document number saved (document-only bot)',
-                'reply' => $plannerChatting ? null : GuestMessages::documentOnlySaved($guest, $event, $document),
+                'reply' => $this->personChatting
+                    ? GuestMessages::documentReceived($guest, $document, 'completed')
+                    : GuestMessages::documentOnlySaved($guest, $event, $document),
             ]));
         }
 
-        if ($plannerChatting || !\Illuminate\Support\Facades\Cache::add("doc_only_notice:{$guest->id}", true, now()->addDay())) {
+        if ($this->personChatting || !\Illuminate\Support\Facades\Cache::add("doc_only_notice:{$guest->id}", true, now()->addDay())) {
             return response()->json(['processed' => false, 'reason' => 'Document-only bot: left to the panel']);
         }
 
@@ -821,6 +819,21 @@ class RsvpController extends Controller
                 'conversation_state' => 'completed',
                 'reply' => GuestMessages::documentSaved($guest, $event, $document),
             ]);
+        }
+
+        // "Yo ya confirmé": they are right, only the ID number is missing
+        if (preg_match('/\bya\s+(?:\p{L}+\s+){0,2}(?:confirm|respond|contest|avis)\p{L}*/iu', $message)
+            && \Illuminate\Support\Facades\Cache::add("document_missing_notice:{$guest->id}", true, now()->addDay())) {
+            return response()->json([
+                'processed' => true,
+                'reason' => 'Already confirmed, only the document number is missing',
+                'reply' => GuestMessages::confirmedOnlyDocumentMissing($guest),
+            ]);
+        }
+
+        // Talking to a person: it doesn't count as a failed attempt to give the ID number
+        if ($this->personChatting) {
+            return $this->leftToPerson();
         }
 
         // A question in the middle: answer with the event info and ask again (the planner sees it too)
@@ -863,6 +876,85 @@ class RsvpController extends Controller
 
     // Short operational note detected by AI (e.g. seating request or companion change < 80 chars)
     private ?string $aiNote = null;
+
+    // A person of the organization wrote to this guest from the panel a moment ago. The bot stays active (it
+    // confirms, saves data and answers what it knows) but leaves to them what is said to them
+    private bool $personChatting = false;
+
+    // What that person wrote last, when nothing else was sent after it: the guest is answering THAT.
+    // null = the last message the guest got was the bot's
+    private ?string $personLastText = null;
+
+    private function detectPersonChatting(Guest $guest): void
+    {
+        $recent = \App\Models\GuestMessage::where('guest_id', $guest->id)
+            ->where('created_at', '>=', now()->subDay())
+            ->orderByDesc('id')->limit(30)->get(['id', 'author', 'body', 'created_at']);
+
+        // The last thing sent to the guest; several bubbles in a row count as one message
+        $last = $recent->skipWhile(fn ($m) => $m->author === 'guest')->takeWhile(fn ($m) => $m->author === 'planner');
+        $this->personLastText = $last->isEmpty() ? null : $last->reverse()->pluck('body')->implode("\n");
+        $this->personChatting = $this->personLastText !== null
+            || $recent->contains(fn ($m) => $m->author === 'planner' && $m->created_at?->gte(now()->subHours(2)));
+    }
+
+    private function leftToPerson(): \Illuminate\Http\JsonResponse
+    {
+        $this->needsPerson = true;
+        return response()->json(['processed' => false, 'reason' => 'Said to the person chatting from the panel']);
+    }
+
+    /**
+     * With a person in the chat the bot only speaks when it did or knows something (confirmed, saved the menu,
+     * the deadline...). "I didn't understand", "I'll pass it on to the organization" and "this chat is over"
+     * would talk over that person: nothing is sent and the chat is flagged for them.
+     */
+    private function leaveToPersonIfChatting(string $message, \Illuminate\Http\JsonResponse $response): \Illuminate\Http\JsonResponse
+    {
+        if (!$this->personChatting) {
+            return $response;
+        }
+        $data = $response->getData(true);
+        $answered = !empty($data['reply']) && !empty($data['processed']) && (!$this->needsPerson || isset($data['status']));
+        if ($answered) {
+            $data['reply'] = GuestMessages::withoutChatEndNote($data['reply']);
+        } else {
+            unset($data['reply'], $data['media_url']);
+            if (!$this->isCourtesyOrEmojiOnly($message)) {
+                $this->needsPerson = true;
+            }
+        }
+        $response->setData($data);
+
+        return $response;
+    }
+
+    /**
+     * "Sí", "no", "ok" right after a person wrote answer that person ("¿es correcto?" - "si"): they only count
+     * for the bot when the person asked the same thing the bot is waiting for ("¿vas a venir?").
+     */
+    private function answersThePerson(string $msgClean, string $currentState): bool
+    {
+        if ($this->personLastText === null) {
+            return false;
+        }
+        $asked = mb_strtolower($this->personLastText);
+        $bare = (bool) preg_match('/^[\s,.!¡]*(?:(?:ok+|okey|okay|dale|bueno|hola+|gracias|no|nada|s[ií]+|claro|obvio|listo|perfecto|genial|exacto|correcto|as[ií] es)[\s,.!]*)+$/u', $msgClean);
+
+        if ($currentState === 'awaiting_dietary') {
+            // Without AI any text would be saved as the menu: only what is clearly about food
+            $aboutFood = '/restric|aliment|comida|comer|com[eé]s|men[uú]|cel[ií]ac|vegetar|vegan|lactosa|gluten|al[eé]rgi|diab[eé]t/u';
+            return !preg_match($aboutFood, $asked) && !preg_match($aboutFood, $msgClean)
+                && ($bare || !preg_match('/^(?:ningun[oa]?|sin restricci|como de todo|1$|2$)/u', $msgClean) && $this->headcountFrom($msgClean, 99, false) === null);
+        }
+        if ($bare) {
+            return !(str_contains($asked, '?')
+                && preg_match('/\b(?:ven[ií]s|vienen|vas a|van a|asist\p{L}*|acompa[ñn]\p{L}*|confirm\p{L}*|contamos con)/u', $asked)
+                && !preg_match('/n[uú]mero|c[eé]dula|correcto|agendad|nombre/u', $asked));
+        }
+        // "No puedo ahora, después te paso": it isn't about going to the event
+        return (bool) preg_match('/\bno puedo\b(?!\s*(?:ir|asistir|estar|acompa|viajar|[.,!]|$))/u', $msgClean);
+    }
 
     private const HEADCOUNT_WORDS = ['uno' => 1, 'una' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10];
 
@@ -934,25 +1026,6 @@ class RsvpController extends Controller
         $coupleNames = $event ? ($event->couple_names ?? $event->title) : 'los novios';
         $locationText = ($event && !empty($event->location)) ? "\n📍 *Lugar:* {$event->location}" : "";
         $msgClean = mb_strtolower(trim($message));
-
-        // A person of the organization is chatting with this guest:
-        // - Completed chat: pause bot for 24 h so it never interrupts with automatic notices.
-        // - Pending / mid-flow chat: if the planner wrote in the last 2 h, pause bot for conversational
-        //   replies so the planner can finish talking (explicit "1"/"2" still works).
-        $lastPlannerMsg = \App\Models\GuestMessage::where('guest_id', $guest->id)
-            ->where('author', 'planner')
-            ->where('created_at', '>=', now()->subDay())
-            ->latest('id')
-            ->first();
-        if ($lastPlannerMsg) {
-            $isCompleted = ($guest->conversation_state ?? null) === 'completed' && $guest->status !== 'pending';
-            $isExplicitQuickOption = in_array($msgClean, ['1', '1️⃣', '2', '2️⃣'], true);
-            $recentActiveChat = $lastPlannerMsg->created_at && $lastPlannerMsg->created_at->gte(now()->subHours(2));
-            if ($isCompleted || ($recentActiveChat && !$isExplicitQuickOption)) {
-                $this->needsPerson = true;
-                return response()->json(['processed' => false, 'reason' => 'Chat with a person from the panel']);
-            }
-        }
 
         if ($event && !$event->isActive()) {
             if (!$event->is_enabled) {
@@ -1071,6 +1144,10 @@ class RsvpController extends Controller
             }
         }
 
+        if ($this->answersThePerson($msgClean, $currentState)) {
+            return $this->leftToPerson();
+        }
+
         // 2. Guest who already answered and writes again: a conversation, not the same status card every time
         if ($currentState === 'completed') {
             $isAttending = in_array($guest->status, ['confirmed', 'attended']);
@@ -1161,6 +1238,10 @@ class RsvpController extends Controller
                 return response()->json(['processed' => true, 'reason' => 'Headcount saved', 'reply' => GuestMessages::headcountSaved($guest, $people)]);
             }
 
+            if ($this->personChatting) {
+                return $this->leftToPerson();
+            }
+
             // Not understood: ask once more, then keep the whole invitation and move on
             if (mb_strlen($message) >= self::LONG_MESSAGE_CHARS) {
                 $this->needsPerson = true;
@@ -1219,6 +1300,7 @@ class RsvpController extends Controller
         $isConfirm = in_array($msgClean, ['1', '1️⃣', 'confirmar', 'confirmo', 'confirm', 'confirn', 'si', 'sí', 'asistire', 'asistiré', 'asisto', 'voy', 'claro', 'obvio'])
             || ($isShortAnswer && preg_match('/^(1\b|1️⃣|confirm|confirn|si\b|sí\b|asist|voy\b)/iu', $msgClean))
             || preg_match('/\b(confirmar|confirmo|confirmamos|confirmacion|confirmación|confirm|confirn|asistire|asistiré|asisto|asistiremos)\b/i', $msgClean)
+            || ($currentState === 'awaiting_attendance' && self::isPlainYes($msgClean))
             // "Vamos 3" / "somos 2 personas" as the first answer is a yes with a headcount
             || ($currentState === 'awaiting_attendance' && $this->headcountFrom($msgClean, max(1, (int) $guest->passes), false) !== null);
 
@@ -1343,6 +1425,34 @@ class RsvpController extends Controller
             ]);
         }
 
+        // A question before answering: reply to it (and then ask again) instead of repeating the same text
+        if (mb_strlen($message) < self::LONG_MESSAGE_CHARS) {
+            $deadline = $event?->rsvpDeadline();
+            if (self::asksDeadline($msgClean) && $deadline && now()->lessThanOrEqualTo($deadline)) {
+                return response()->json([
+                    'processed' => true,
+                    'reason' => 'Deadline question before answering',
+                    'reply' => GuestMessages::deadlineInfo($guest, $deadline),
+                ]);
+            }
+            if (self::asksForPlaces($msgClean)) {
+                $this->needsPerson = true;
+                return response()->json([
+                    'processed' => true,
+                    'reason' => 'Places question before answering',
+                    'reply' => GuestMessages::placesInfo($guest, $event),
+                ]);
+            }
+            if (self::isQuestion($msgClean) || self::asksDeadline($msgClean)) {
+                $this->needsPerson = true;
+                return response()->json([
+                    'processed' => true,
+                    'reason' => 'Question before answering',
+                    'reply' => GuestMessages::eventInfo($guest, $event) . "\n\n" . GuestMessages::attendanceQuestion(),
+                ]);
+            }
+        }
+
         // Default: awaiting_attendance fallback for greetings or unknown text.
         // A long message is answered as such (it is forwarded to the planner by handleIncomingWhatsApp)
         $reply = mb_strlen($message) >= self::LONG_MESSAGE_CHARS
@@ -1369,19 +1479,29 @@ class RsvpController extends Controller
         $places = max(1, (int) $guest->passes);
         $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=" . urlencode($guest->token);
 
-        $decision = (new OpenAiWhatsAppService())->interpretAndReply($guest, $event, $message, $currentState, $canChange);
+        $decision = (new OpenAiWhatsAppService())->interpretAndReply($guest, $event, $message, $currentState, $canChange, $this->personChatting);
         if (!$decision) {
             return null;
         }
 
         $action = $decision['action'];
+        $msgClean = mb_strtolower(trim($message));
+        if ($action === 'stay_silent') {
+            $this->aiNote = $decision['important_note'] ?: null;
+            return $this->personChatting ? $this->leftToPerson() : null;
+        }
+        // Guardrail: a bare "sí" / "no" to a person's question about something else never changes the attendance
+        if (in_array($action, ['confirm', 'decline'], true) && $currentState !== 'awaiting_dietary'
+            && $this->answersThePerson($msgClean, $currentState)) {
+            return $this->leftToPerson();
+        }
         $headcount = $decision['headcount'];
         $dietary = $decision['dietary'];
         $noDietary = $decision['no_dietary'];
         $reply = $decision['reply'];
-        $msgClean = mb_strtolower(trim($message));
 
-        if ($decision['needs_human']) {
+        // Asking for places for someone else is always seen by a person, whatever the AI decided
+        if ($decision['needs_human'] || self::asksForPlaces($msgClean)) {
             $this->needsPerson = true;
         }
         if (!empty($decision['important_note'])) {
@@ -1682,18 +1802,9 @@ class RsvpController extends Controller
 
         $this->needsPerson = true;
 
-        // Respect active human chat from the panel
-        $lastPlannerMsg = \App\Models\GuestMessage::where('guest_id', $guest->id)
-            ->where('author', 'planner')
-            ->where('created_at', '>=', now()->subDay())
-            ->latest('id')
-            ->first();
-        if ($lastPlannerMsg) {
-            $isCompleted = $currentState === 'completed' && $guest->status !== 'pending';
-            $recentActiveChat = $lastPlannerMsg->created_at && $lastPlannerMsg->created_at->gte(now()->subHours(2));
-            if ($isCompleted || $recentActiveChat) {
-                return response()->json(['processed' => false, 'reason' => 'Media during active human chat']);
-            }
+        // A person is chatting: they will see the file, the bot doesn't answer it
+        if ($this->personChatting) {
+            return response()->json(['processed' => false, 'reason' => 'Media during active human chat']);
         }
 
         if ($event && !$event->isActive()) {
@@ -1750,6 +1861,38 @@ class RsvpController extends Controller
             '/\b(todav[ií]a no s[eé]|a[uú]n no s[eé]|no s[eé] si|no estoy segur[oa]|no estamos segur[oa]s|te aviso|les aviso|aviso ma[ñn]ana|aviso despu[eé]s|aviso luego|capaz que|tal vez|quiz[aá]s?|depende de|tengo que ver|voy a ver|vamos a ver|veremos|si consigo|si puedo voy|si podemos vamos|si llego voy|si me dan permiso|ojal[aá] pueda|ojal[aá] podamos|creo que s[ií]|creo que no)\b/iu',
             $msgClean
         );
+    }
+
+    /**
+     * "Ok, si voy", "dale, voy", "hola! sí, ahí estaremos": a yes with courtesy words around it. The WHOLE
+     * message has to be made of those words, so "ok, si puedo voy" or "si voy les aviso" never count.
+     */
+    private static function isPlainYes(string $msgClean): bool
+    {
+        $courtesy = 'ok+|okey|okay|dale|listo|bueno|hola+|buenas(?: tardes| noches)?|buen d[ií]a|buenos d[ií]as|muchas gracias|gracias|perfecto|genial|claro(?: que)?|obvio(?: que)?|por supuesto(?: que)?|seguro|con gusto|todos|todas';
+        $yes = 's[ií]+|voy(?: a (?:ir|estar|asistir|poder(?: ir)?))?|vamos(?: a (?:ir|estar|asistir|poder(?: ir)?))?|iremos|ir[eé]|ah[ií] (?:voy a estar|vamos a estar|estar[eé]|estaremos)|cont[aá] conmigo|cuenten? conmigo|cuenten? con nosotros';
+        $separator = '[\s,.!¡\p{So}\x{FE0F}\x{1F3FB}-\x{1F3FF}]';
+
+        return (bool) preg_match("/^{$separator}*(?:(?:{$courtesy}){$separator}+)*(?:{$yes})(?:{$separator}+(?:{$courtesy}|{$yes}))*{$separator}*$/iu", $msgClean);
+    }
+
+    private static function isQuestion(string $msgClean): bool
+    {
+        return str_contains($msgClean, '?')
+            || (bool) preg_match('/^(?:hola|buenas|disculp[aáe]n?|perd[oó]n)?[\s,.!]*(?:hasta cu[aá]ndo|cu[aá]ndo|d[oó]nde|a qu[eé] hora|qu[eé] (?:hora|d[ií]a)|c[oó]mo hay que|cu[aá]nt[oa]s)\b/iu', $msgClean);
+    }
+
+    // "Hasta cuándo hay tiempo de responder"
+    private static function asksDeadline(string $msgClean): bool
+    {
+        return (bool) preg_match('/\bhasta (?:cu[aá]ndo|qu[eé] (?:d[ií]a|fecha))\b|\bfecha l[ií]mite\b|\bqu[eé] plazo\b|\bcu[aá]nto tiempo\b.*\b(?:responder|confirmar|contestar|avisar)\b/iu', $msgClean);
+    }
+
+    // "¿Tengo un válido para darle a alguien?", "¿puedo llevar a mi novia?", "¿para cuántas personas es?"
+    private static function asksForPlaces(string $msgClean): bool
+    {
+        return (self::isQuestion($msgClean) || preg_match('/\b(?:puedo|podr[ií]a|podemos)\b/iu', $msgClean))
+            && preg_match('/\bv[aá]lidos?\b|\bacompa[ñn]antes?\b|\blugares\b|\bcu[aá]nt[oa]s (?:personas|lugares|pases|podemos|somos)\b|\b(?:llevar|invitar|sumar|agregar) (?:a|un|una|otra|otro|alguien|m[aá]s)\b|\bir con\b|\bcon alguien\b|\balguien m[aá]s\b|\botra persona\b/iu', $msgClean);
     }
 
     /**

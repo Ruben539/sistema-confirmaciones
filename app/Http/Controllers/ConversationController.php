@@ -106,6 +106,26 @@ class ConversationController extends Controller
     }
 
     /**
+     * Another guest of the event named at the start of the message ("¡Buenas Belen Ezquer!" in Benjamin's
+     * chat): probably pasted in the wrong chat. Only full names, so "Hola Ana" never gets in the way.
+     */
+    private function otherGuestNamed(Guest $guest, string $message): ?string
+    {
+        $clean = fn (string $t) => ' ' . trim(preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower(\Illuminate\Support\Str::ascii($t)))) . ' ';
+        $start = $clean(mb_substr($message, 0, 120));
+        $own = $clean($guest->name);
+        if (str_contains($start, $own)) {
+            return null;
+        }
+
+        return Guest::where('event_id', $guest->event_id)->where('id', '!=', $guest->id)->pluck('name')
+            ->first(function ($name) use ($clean, $start, $own) {
+                $other = $clean((string) $name);
+                return str_word_count(trim($other)) >= 2 && $other !== $own && str_contains($start, $other);
+            });
+    }
+
+    /**
      * The planner answers from the panel: the message goes out from the event's WhatsApp number.
      */
     public function reply(Request $request, $guestId)
@@ -117,6 +137,13 @@ class ConversationController extends Controller
         $phone = preg_replace('/[^\d]/', '', (string) $guest->phone);
         if (!$phone) {
             return response()->json(['message' => 'Este invitado no tiene un teléfono registrado.'], 422);
+        }
+
+        if (!$request->boolean('confirm_name') && ($other = $this->otherGuestNamed($guest, $validated['message']))) {
+            return response()->json([
+                'needs_confirmation' => true,
+                'message' => "El mensaje nombra a {$other}, pero este chat es de {$guest->name}. ¿Enviarlo igual?",
+            ], 409);
         }
 
         // Writing first to someone the number never talked to is what gets the bot's number banned: it uses

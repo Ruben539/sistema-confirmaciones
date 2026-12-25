@@ -1,4 +1,18 @@
 /**
+ * Sends a message written by hand to a guest. When the text names another guest of the event (wrong chat)
+ * the server asks first: cancelled = the person chose not to send it.
+ */
+export async function sendGuestMessage(guestId, message) {
+    const post = (extra = {}) => apiFetch(`/api/guests/${guestId}/conversation`, {
+        method: 'POST',
+        body: JSON.stringify({ message, ...extra }),
+    });
+    const result = await post();
+    if (!result.json?.needs_confirmation) return result;
+    return window.confirm(result.json.message) ? post({ confirm_name: true }) : { ...result, cancelled: true };
+}
+
+/**
  * Centralized API fetch helper that enforces Accept: application/json,
  * includes CSRF tokens, and handles non-JSON responses safely without throwing SyntaxError.
  */

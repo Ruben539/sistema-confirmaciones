@@ -175,6 +175,21 @@ class WhatsAppMessage
         ];
     }
 
+    public const PLACEHOLDER_KEYS = ['nombre', 'pareja', 'lugar', 'link', 'lugares', 'fecha_limite'];
+
+    /**
+     * An edited text still has { } that are not one of the placeholders ("hasta el {28 de diciembre}"): the
+     * guests would get the braces as they are. Returns what to tell the planner, or null when it's fine.
+     */
+    public static function bracesError(?string $text): ?string
+    {
+        $rest = str_replace(array_map(fn ($k) => '{' . $k . '}', self::PLACEHOLDER_KEYS), '', (string) $text);
+        if (!preg_match('/\{[^{}]*\}|[{}]/u', $rest, $m)) {
+            return null;
+        }
+        return "El texto tiene «{$m[0]}» y al invitado le llegaría con las llaves. Escribilo sin { } o usá los botones de datos (Nombre, Fecha límite...).";
+    }
+
     // Line added to messages of events confirmed by the bot, so it's clear it is an automatic chat
     public static function botSignature(\App\Models\Event $event): string
     {

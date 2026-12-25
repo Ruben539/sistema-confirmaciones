@@ -104,7 +104,8 @@ class OpenAiWhatsAppService
         ?Event $event,
         string $incomingMessage,
         string $currentState,
-        bool $canChange
+        bool $canChange,
+        bool $personChatting = false
     ): ?array {
         $apiKey = config('services.openai.api_key');
         if (empty($apiKey) || !config('whatsapp.ai_enabled', true)) {
@@ -118,6 +119,9 @@ class OpenAiWhatsAppService
         $messages = [
             ['role' => 'system', 'content' => $this->systemPrompt($guest, $event, $currentState, $canChange)],
         ];
+        if ($personChatting) {
+            $messages[] = ['role' => 'system', 'content' => self::PERSON_CHATTING_RULES];
+        }
 
         // Recent chat history so the AI understands what was just asked and avoids repeating itself
         $history = GuestMessage::where('guest_id', $guest->id)
@@ -131,9 +135,11 @@ class OpenAiWhatsAppService
             if ($body === '') {
                 continue;
             }
+            // What a person wrote from the panel is told apart from the bot's own messages
+            $byPerson = $msg->direction === 'out' && $msg->author === 'planner';
             $messages[] = [
-                'role' => $msg->direction === 'in' ? 'user' : 'assistant',
-                'content' => mb_substr($body, 0, 1200),
+                'role' => $msg->direction === 'in' ? 'user' : ($byPerson ? 'system' : 'assistant'),
+                'content' => ($byPerson ? 'Una persona de la organización le escribió al invitado: ' : '') . mb_substr($body, 0, 1200),
             ];
         }
 
@@ -165,6 +171,7 @@ class OpenAiWhatsAppService
                                     'event_question',
                                     'clarify',
                                     'human_handoff',
+                                    'stay_silent',
                                 ],
                             ],
                             'headcount' => ['type' => ['integer', 'null']],
@@ -195,6 +202,14 @@ class OpenAiWhatsAppService
             }
 
             $decoded = json_decode($content, true);
+            // The guest is talking to a person of the organization: nothing to send
+            if (is_array($decoded) && ($decoded['action'] ?? null) === 'stay_silent') {
+                $note = trim((string) ($decoded['important_note'] ?? ''));
+                return [
+                    'action' => 'stay_silent', 'headcount' => null, 'dietary' => null, 'no_dietary' => false,
+                    'needs_human' => true, 'important_note' => $note !== '' ? mb_substr($note, 0, 255) : null, 'reply' => '',
+                ];
+            }
             if (!is_array($decoded) || empty($decoded['action']) || empty(trim((string) ($decoded['reply'] ?? '')))) {
                 Log::warning('[OpenAI WhatsApp] Respuesta JSON incompleta: ' . mb_substr($content, 0, 300));
                 return null;
@@ -253,6 +268,13 @@ class OpenAiWhatsAppService
 
         return mb_substr(trim($reply), 0, 900);
     }
+
+    private const PERSON_CHATTING_RULES = <<<'PROMPT'
+UNA PERSONA DE LA ORGANIZACIÓN TAMBIÉN ESTÁ ESCRIBIENDO EN ESTE CHAT. Seguís activo, pero fijate a quién le responde el invitado:
+- Si el mensaje confirma, cancela, dice cuántos van, informa su comida, pide el pase o pregunta algo que está en los DATOS REALES DEL EVENTO: usá la acción que corresponda y respondé normalmente, aunque le esté contestando a esa persona (ej: la persona pregunta "¿vas a venir?" y responde "sí" = `confirm`).
+- Si le contesta a esa persona sobre otra cosa ("¿es correcto tu número?" -> "sí"), la saluda, le agradece o le habla de un tema que no podés resolver: usá `stay_silent` con `reply` vacío. Un "sí" o "no" a una pregunta que NO es sobre asistir NUNCA es `confirm` ni `decline`.
+- No repitas lo que esa persona ya dijo, no la contradigas y no te presentes de nuevo.
+PROMPT;
 
     private function systemPrompt(Guest $guest, ?Event $event, string $currentState, bool $canChange): string
     {
@@ -358,6 +380,8 @@ REGLAS DE DECISIÓN (elegí el `action` más preciso):
 
 6. `event_question`: el invitado pregunta por fecha, horario, lugar, vestimenta, regalos u otro detalle del evento sin cambiar su estado.
    - Respondé usando SOLO los "DATOS REALES DEL EVENTO".
+   - Si pregunta hasta cuándo puede responder, decile la "Fecha límite para confirmar".
+   - Si pregunta si tiene lugar, pase o "válido" para otra persona, o si puede llevar a alguien: decile que su invitación es para {$places} persona(s) y que le pasamos la consulta a la organización. NUNCA prometas ni insinúes lugares extra, y poné `needs_human = true`.
    - Si pregunta algo que NO está en los datos (ej: estacionamiento, menú exacto, si puede llevar niños/acompañante extra), decile amablemente que le pasamos la consulta a la organización y poné `needs_human = true`.
    - Si su etapa sigue pendiente (`awaiting_attendance`, `awaiting_count` o `awaiting_dietary`), recordale amablemente al final responder ese paso pendiente.
 

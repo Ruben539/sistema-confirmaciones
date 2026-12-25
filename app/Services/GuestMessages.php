@@ -205,6 +205,28 @@ class GuestMessages
             . "\n\nRespondé con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder";
     }
 
+    public static function attendanceQuestion(): string
+    {
+        return "¿Vas a poder acompañarnos? Respondé con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder";
+    }
+
+    // "¿Hasta cuándo puedo responder?" before answering
+    public static function deadlineInfo(Guest $guest, \Carbon\Carbon $deadline): string
+    {
+        return "¡Hola, " . self::firstName($guest) . "! 😊 Podés responder hasta el *" . $deadline->locale('es')->isoFormat('D [de] MMMM') . "*."
+            . "\n\n" . self::attendanceQuestion();
+    }
+
+    // "¿Tengo un lugar para alguien más?" before answering: the places it has, and a person answers the rest
+    public static function placesInfo(Guest $guest, Event $event): string
+    {
+        $places = max(1, (int) $guest->passes);
+
+        return "¡Hola, " . self::firstName($guest) . "! 😊 Tu invitación es para *{$places} " . ($places === 1 ? 'persona' : 'personas') . "*."
+            . " Le pasamos tu consulta a la organización para que te responda."
+            . "\n\n" . self::attendanceQuestion();
+    }
+
     // Long personal message we couldn't read as yes/no
     public static function thanksAndAskAttendance(Guest $guest, Event $event): string
     {
@@ -243,6 +265,13 @@ class GuestMessages
     public static function askDocumentAgain(Guest $guest): string
     {
         return "¡Perdón, " . self::firstName($guest) . "! 😊 No encontramos un número de cédula en tu mensaje.\n\n" . self::documentQuestion();
+    }
+
+    // "Yo ya confirmé" while the ID number is being asked
+    public static function confirmedOnlyDocumentMissing(Guest $guest): string
+    {
+        return "¡Sí, " . self::firstName($guest) . "! Tu asistencia ya está confirmada ✅"
+            . "\n\n📋 Solo nos falta tu *número de cédula* para la lista de ingreso (solo los números, ej: *1234567*).";
     }
 
     // ID number sent at any point of the chat (e.g. asked in the invitation text): thanks + the pending step
