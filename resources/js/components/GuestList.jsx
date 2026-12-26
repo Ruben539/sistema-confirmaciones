@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import { canRemind, usesExternalInvitation } from '../externalInvitation';
 import {
     Search, Plus, Upload, Send, Trash2, Copy, Check, Pencil, CheckCircle2,
     Clock, Utensils, ChevronLeft, ChevronRight, ArrowUpDown, Filter, Users,
@@ -29,7 +30,7 @@ export default function GuestList({
     onSendCorrections,
     onSendCountCorrection,
     onCorrectLocation,
-    eventLocation = '',
+    event = null,
     onMergeGuests,
     // Anfitriona: only sees the list (no adding, importing, sending, editing or deleting)
     readOnly = false,
@@ -235,7 +236,7 @@ export default function GuestList({
     };
 
     const pendingCorrectionsCount = guests.filter((g) => g.pending_correction_from != null && g.status !== 'declined').length;
-    const pendingRemindersCount = guests.filter((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone).length;
+    const pendingRemindersCount = guests.filter((g) => canRemind(event, g)).length;
     const confirmedCount = guests.filter(g => g.status === 'confirmed').length;
     const pendingCount = guests.filter(g => g.status === 'pending').length;
     const declinedCount = guests.filter(g => g.status === 'declined').length;
@@ -337,7 +338,7 @@ export default function GuestList({
                                 <button
                                     type="button"
                                     onClick={onRemindAllPending}
-                                    title="Recordatorio a quienes recibieron la invitación y no respondieron"
+                                    title={usesExternalInvitation(event) ? 'Recordatorio a quienes no respondieron o les falta mandar un dato' : 'Recordatorio a quienes recibieron la invitación y no respondieron'}
                                     className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-xs font-semibold transition-all border border-amber-200/80 dark:border-amber-800/60 cursor-pointer"
                                 >
                                     <BellRing className="w-3.5 h-3.5" />
@@ -791,7 +792,7 @@ export default function GuestList({
                                                     <Clock className="w-3 h-3" /> Sin enviar
                                                 </span>
                                             )}
-                                            {guest.location_notice && guest.location_notice === eventLocation.trim() && (
+                                            {guest.location_notice && guest.location_notice === (event?.location || '').trim() && (
                                                 <div className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap" title={`Se le avisó por WhatsApp: ${guest.location_notice}`}>
                                                     <MapPin className="w-3 h-3" /> Ubicación avisada
                                                 </div>
@@ -830,12 +831,12 @@ export default function GuestList({
                                                         </button>
                                                     )}
 
-                                                    {onSendReminder && guest.status === 'pending' && guest.whatsapp_status === 'sent' && guest.phone && (
+                                                    {onSendReminder && canRemind(event, guest) && (
                                                         <button
                                                             type="button"
                                                             onClick={() => onSendReminder(guest)}
                                                             className="p-2 rounded-xl text-stone-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
-                                                            title="Enviar recordatorio (con la cantidad de lugares actual)"
+                                                            title={usesExternalInvitation(event) ? 'Recordarle que responda o mande el dato que falta, con el link de la invitación' : 'Enviar recordatorio (con la cantidad de lugares actual)'}
                                                         >
                                                             <BellRing className="w-4 h-4" />
                                                         </button>

@@ -237,7 +237,7 @@ class WhatsAppGateway
      * Invitation or reminder to a guest. Baileys: the text built from the event's message. Cloud: approved
      * templates (invitation = greeting + "Ver invitación"; reminder with "Sí, voy" / "No voy a poder").
      */
-    public static function sendInvitation(Guest $guest, string $mode, string $text, ?string $media, ?string $sessionId = null, ?string $channel = null): array
+    public static function sendInvitation(Guest $guest, string $mode, string $text, ?string $media, ?string $sessionId = null, ?string $channel = null, bool $edited = false): array
     {
         if (!self::automationEnabled()) {
             return self::automationOff();
@@ -250,6 +250,19 @@ class WhatsAppGateway
         $event = $guest->event;
         $hosts = GuestMessages::hosts($event);
         $buttons = ['1', '2'];
+
+        // Digital invitation made elsewhere: the usual template with "Sí" / "No", with the link next to the place. If
+        // the event doesn't ask for the attendance (or only data is missing, or the text was edited: $edited), the text
+        // as it is or, outside the 24 h window, inside the "notice" template (which already says hello).
+        if ($event?->usesExternalInvitation()) {
+            if (ExternalInvitation::usesButtons($guest, $mode, $edited ? $text : null)) {
+                return self::template($guest->phone, 'invitation', ExternalInvitation::buttonParams($guest, $mode), null, $buttons);
+            }
+            return self::sendText($guest->phone, self::inWindow((string) $guest->phone) ? $text : LocationNotice::withoutGreeting($text), $media, [
+                'channel' => 'cloud',
+                'name' => self::firstName($guest),
+            ]);
+        }
 
         if ($mode === 'reminder') {
             return self::template($guest->phone, 'reminder', self::reminderParams($guest), null, $buttons);

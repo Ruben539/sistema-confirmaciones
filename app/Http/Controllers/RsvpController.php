@@ -549,9 +549,10 @@ class RsvpController extends Controller
                     $pending = $message; // just save it (below), without the automatic greeting
                 }
                 if (empty($pending)) {
-                    $menu = ($guest->conversation_state ?? 'awaiting_attendance') === 'awaiting_attendance'
+                    $external = (bool) $guest->event?->usesExternalInvitation();
+                    $menu = $external ? "\n\n" . \App\Services\ExternalInvitation::details($guest) : (($guest->conversation_state ?? 'awaiting_attendance') === 'awaiting_attendance' && !$guest->event?->confirmsElsewhere()
                         ? "\n\n¿Vas a poder acompañarnos? Respondé con:\n*1* — ¡Sí, voy!\n*2* — No voy a poder"
-                        : "";
+                        : "");
                     return response()->json([
                         'processed' => true,
                         'reason' => 'WhatsApp LID linked to guest',
@@ -635,6 +636,9 @@ class RsvpController extends Controller
                 // Digital invitation events confirm on the web page: the bot never interacts with the guest on WhatsApp
                 $response = response()->json(['processed' => false, 'reason' => 'Digital invitation event: bot disabled']);
                 $this->needsPerson = true;
+            } elseif ($guest->event?->usesExternalInvitation()) {
+                // Digital invitation made elsewhere: the bot reminds its link and takes the data the event asks for
+                $response = $this->replyExternalInvitation($guest, $guest->event, $message);
             } elseif ($guest->event?->botOnlyTakesDocument()) {
                 // Confirmation happens elsewhere (e.g. an external invitation link): the bot only takes the ID number
                 $response = $this->replyDocumentOnly($guest, $guest->event, $message);
@@ -805,6 +809,236 @@ class RsvpController extends Controller
             'reason' => 'Document-only bot: asked for the number',
             'reply' => GuestMessages::documentOnlyNotice($guest, $event),
         ]);
+    }
+
+    // What a guest says about food ("soy celíaco", "no como carne"): nothing else is saved as the menu
+    private const FOOD_PATTERN = '/cel[ií]ac|vegetar|vegan|lactosa|l[aá]cteo|gluten|al[eé]rgi|diab[eé]t|hipertens|kosher|\bno (?:como|puedo comer|comemos)\b|\bsin (?:sal|az[uú]car|tacc|harinas?|carne)\b|\b(?:mariscos?|pescado|cerdo|chancho|man[ií]|nuez|nueces|frutos secos)\b/iu';
+    private const NO_DIET_PATTERN = '/^(?:hola|buenas)?[\s,.!]*(?:no[\s,.]*)?(?:(?:no )?ten(?:go|emos) )?(?:ningun[ao]?|ning[uú]n|nada|no|sin restricci[oó]n(?:es)?|restricci[oó]n(?:es)?|normal|como de todo|comemos de todo|est[aá]ndar)(?: restricci[oó]n(?:es)?)?(?: alimentarias?)?[\s,.!]*(?:gracias)?[\s.!]*$/iu';
+
+    /**
+     * Event with a digital invitation made elsewhere (events.external_invitation_url): every detail is on that
+     * link. The bot takes the data the event asks for (ID number, dietary restrictions: see
+     * ExternalInvitation::missing), one at a time, and answers everything else with the link. "1" / "2" (or
+     * a clear yes / no) sets the attendance and giving any of the data confirms too, so nobody who answered stays
+     * as pending. The same answer isn't repeated over and over: then it's left to the panel.
+     */
+    private function replyExternalInvitation(Guest $guest, Event $event, string $message): \Illuminate\Http\JsonResponse
+    {
+        $External = \App\Services\ExternalInvitation::class;
+        $silent = function (string $reason, bool $person = true) {
+            $this->needsPerson = $person;
+            return response()->json(['processed' => false, 'reason' => "External invitation: {$reason}"]);
+        };
+        $answer = function (string $reason, string $reply, bool $person, bool $confirmed = false) use ($guest) {
+            $this->needsPerson = $person;
+            return response()->json(['processed' => true, 'reason' => "External invitation: {$reason}", 'reply' => $reply] + ($confirmed ? [
+                'status' => 'confirmed',
+                'media_url' => 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=' . urlencode($guest->token),
+            ] : []));
+        };
+        $firstToday = fn (string $what) => \Illuminate\Support\Facades\Cache::add("external_{$what}:{$guest->id}", true, now()->addDay());
+
+        if (!$event->isActive()) {
+            return $silent('event is not active');
+        }
+
+        $msgClean = mb_strtolower(trim($message));
+        // "No voy a poder comer mariscos" is about food
+        $saysNo = !preg_match(self::FOOD_PATTERN, $msgClean) && (preg_match(self::STRONG_DECLINE_PATTERN, $msgClean)
+            || preg_match('/^no (?:voy|vamos|puedo|podemos|asisto|podr[eé])[\s.,!]*(?:gracias)?[\s.!]*$/u', $msgClean)
+            // Only as an answer to "1 / 2": from someone confirmed, "2" may be two people and "no" something else
+            || ($guest->status === 'pending' && $event->botAsksAttendance() && preg_match('/^(?:2|2️⃣|no)[\s.,!]*(?:gracias)?[\s.!]*$/u', $msgClean)));
+        // "Mi cédula es 1234567 pero no voy a poder ir" / "todavía no sé si voy" saves the data and nothing else
+        $canConfirm = $guest->status === 'pending' && !$saysNo && !$this->isUncertainAttendance($msgClean);
+        $missing = $External::missing($guest);
+        $asked = self::isQuestion($msgClean)
+            || preg_match('/\b(?:hora|horario|direcci[oó]n|ubicaci[oó]n|d[oó]nde|lugar|vestimenta|dress|estacionamiento|invitaci[oó]n|link|enlace|p[aá]gina|regalos?)\b/iu', $msgClean);
+
+        // 1. Data the event asks for
+        // "1" and the ID number together ("1 1234567"): the option isn't part of the number
+        $message = preg_replace('/^\s*1(?:\x{FE0F}?\x{20E3})?(?:\s|[,:)\-–])+(?=(?:\d{5,8}|\d{1,2}\.\d{3}\.\d{3})(?!\d))/u', '', $message);
+        $document = $event->asksOnRsvp('bot_document') ? self::documentFromText($message) : null;
+        if ($document !== null && !in_array('document', $missing, true)) {
+            // Another number after giving it: a person decides (it may be a correction or somebody else's)
+            return $document === (string) $guest->document_number ? $silent('same ID number', false) : $silent('another ID number');
+        }
+        // Said in their own words: OpenAI understands it, knowing what the event uses (link, 1 / 2, data). Options, plain
+        // answers and ID numbers are handled below without it, and so is everything if it isn't available
+        if ($document === null && $message !== '' && OpenAiWhatsAppService::isEnabled() && self::documentFromText($message) === null
+            && !preg_match('/^(?:[12]|[12]️⃣|no)[\s.,!]*(?:gracias)?[\s.!]*$/u', $msgClean) && !self::isPlainYes($msgClean)
+            && !($missing === [] && $this->isCourtesyOrEmojiOnly($message))
+            && !($missing !== [] && $missing[0] === 'dietary' && preg_match(self::NO_DIET_PATTERN, $msgClean))) {
+            if ($response = $this->replyExternalWithAi($guest, $event, $message, $missing, $answer)) {
+                return $response;
+            }
+        }
+        $diet = null;
+        if (in_array('dietary', $missing, true) && !str_contains($message, '?')) {
+            if (preg_match(self::FOOD_PATTERN, $msgClean) && mb_strlen($message) < self::LONG_MESSAGE_CHARS) {
+                $diet = trim($document !== null ? preg_replace('/^y\s+/iu', '', trim(self::withoutDocument($message))) : $message);
+            } elseif (!$saysNo && $missing[0] === 'dietary' && preg_match(self::NO_DIET_PATTERN, $msgClean) && !$this->answersThePerson($msgClean, 'awaiting_dietary')) {
+                $diet = 'Sin restricciones'; // "No" only means this when it is what was asked
+            }
+        }
+        if ($document !== null || $diet !== null) {
+            $guest->update(array_filter(['document_number' => $document, 'dietary_restrictions' => $diet], fn ($v) => $v !== null));
+            if ($canConfirm) {
+                $this->confirmWholeInvitation($guest);
+            } elseif ($saysNo && in_array($guest->status, ['pending', 'confirmed'], true)) {
+                $guest->update([
+                    'status' => 'declined', 'conversation_state' => 'completed',
+                    'confirmed_adults' => 0, 'confirmed_youth' => 0, 'confirmed_children' => 0, 'confirmed_passes' => 0,
+                ]);
+                return $answer('data saved, declined', $External::notComing($guest), false);
+            }
+            return $answer('data saved', $External::saved($guest, $document, $diet, (bool) $asked, $canConfirm), str_contains($message, '?') || $saysNo || $guest->status === 'declined', $canConfirm);
+        }
+
+        // 2. Attendance. "Sí" / "no" right after a person wrote from the panel answer that person
+        if ($guest->status !== 'attended' && !$asked && !$this->answersThePerson($msgClean, 'awaiting_attendance')) {
+            if ($saysNo) {
+                if ($guest->status === 'declined') {
+                    return $silent('already declined', false);
+                }
+                $guest->update([
+                    'status' => 'declined', 'conversation_state' => 'completed',
+                    'confirmed_adults' => 0, 'confirmed_youth' => 0, 'confirmed_children' => 0, 'confirmed_passes' => 0,
+                ]);
+                return $answer('declined', $External::notComing($guest), false);
+            }
+            $places = max(1, (int) $guest->passes);
+            $people = $this->headcountFrom($msgClean, $places, false);
+            $saysYes = in_array($msgClean, ['1', '1️⃣'], true) || self::isPlainYes($msgClean) || $people !== null
+                || preg_match('/\b(?:confirm(?:o|amos|ad[oa]s?)|asist(?:o|imos|ir[eé]|iremos))\b/iu', $msgClean);
+            if ($saysYes && in_array($guest->status, ['pending', 'declined'], true) && !$this->isUncertainAttendance($msgClean)) {
+                $this->confirmWholeInvitation($guest);
+                if ($people !== null && $people <= $places) {
+                    $this->applyHeadcount($guest, $people); // "Vamos 3"
+                }
+                // More people than invited: a person decides
+                return $answer('confirmed', $External::confirmed($guest), $people !== null && $people > $places, true);
+            }
+        }
+
+        // 3. Everything else: to the person writing from the panel, if there is one
+        if ($this->personChatting) {
+            return $this->leftToPerson();
+        }
+        if ($asked) {
+            $key = "external_question:{$guest->id}";
+            \Illuminate\Support\Facades\Cache::add($key, 0, now()->addHour());
+            return match (\Illuminate\Support\Facades\Cache::increment($key)) {
+                1 => $answer('question', $External::details($guest), true),
+                2 => $answer('question forwarded', $External::forwarded($guest), true),
+                default => $silent('more questions'),
+            };
+        }
+        if ($msgClean === '1' || self::isPlainYes($msgClean) || preg_match('/\b(?:confirm\p{L}*|asist\p{L}*|voy|vamos|iremos|estaremos)\b/iu', $msgClean)) {
+            return $firstToday('yes') ? $answer('attendance', $External::attendance($guest), false) : $silent('attendance, already answered');
+        }
+        if ($message !== '' && $missing === [] && $this->isCourtesyOrEmojiOnly($message)) {
+            return $silent('courtesy', false);
+        }
+        return $firstToday('notice') ? $answer('not understood', $External::notUnderstood($guest), true) : $silent('left to the panel');
+    }
+
+    /**
+     * What OpenAI understood, applied with the system's rules. The answers that confirm, decline or save are the usual
+     * ones (they always say what was really saved); the AI writes the rest. null = not usable: the fixed rules decide.
+     */
+    private function replyExternalWithAi(Guest $guest, Event $event, string $message, array $missing, \Closure $answer): ?\Illuminate\Http\JsonResponse
+    {
+        $External = \App\Services\ExternalInvitation::class;
+        $state = match (true) {
+            $guest->status === 'pending' => 'awaiting_attendance',
+            $guest->status === 'confirmed' && ($missing[0] ?? null) === 'dietary' => 'awaiting_dietary',
+            default => 'completed',
+        };
+        $decision = (new OpenAiWhatsAppService())->interpretAndReply($guest, $event, $message, $state, $guest->status !== 'attended', $this->personChatting);
+        if (!$decision) {
+            return null;
+        }
+        $msgClean = mb_strtolower(trim($message));
+        $action = $decision['action'];
+        $person = $decision['needs_human'] || self::asksForPlaces($msgClean);
+        $this->aiNote = $decision['important_note'] ?: null;
+        if ($action === 'stay_silent') {
+            return $this->personChatting ? $this->leftToPerson() : null;
+        }
+        $changes = in_array($action, ['confirm', 'decline', 'update_headcount'], true);
+        if ($changes && ($guest->status === 'attended' || $this->answersThePerson($msgClean, 'awaiting_attendance'))) {
+            return $this->personChatting ? $this->leftToPerson() : null;
+        }
+        if ($changes && $this->isUncertainAttendance($msgClean)) {
+            return null;
+        }
+
+        if ($action === 'decline') {
+            if ($guest->status === 'declined') {
+                return null;
+            }
+            $guest->update([
+                'status' => 'declined', 'conversation_state' => 'completed',
+                'confirmed_adults' => 0, 'confirmed_youth' => 0, 'confirmed_children' => 0, 'confirmed_passes' => 0,
+            ]);
+            return $answer('declined (AI)', $External::notComing($guest), $person);
+        }
+
+        // Food: only if the event asks for it and it wasn't given. "None" has to be about food
+        $diet = null;
+        if (in_array('dietary', $missing, true) && !in_array($guest->status, ['declined', 'attended'], true)) {
+            if ($decision['dietary'] !== null && $this->isValidDietaryText($decision['dietary'])) {
+                $diet = $decision['dietary'];
+            } elseif ($decision['no_dietary'] && ($missing[0] === 'dietary' || preg_match('/restric|aliment|com(?:o|emos|er|ida)\b|al[eé]rgi/iu', $msgClean))) {
+                $diet = 'Sin restricciones';
+            }
+        }
+        $places = max(1, (int) $guest->passes);
+        $people = $decision['headcount'] !== null && $decision['headcount'] > 0 ? $decision['headcount'] : null;
+        $confirms = $action === 'confirm' && in_array($guest->status, ['pending', 'declined'], true);
+        // Giving the data confirms too, unless they aren't sure
+        $confirms = $confirms || ($diet !== null && $guest->status === 'pending' && !$this->isUncertainAttendance($msgClean));
+        $recount = !$confirms && $changes && $guest->status === 'confirmed' && $people !== null && $people <= $places;
+        $tooMany = $changes && $people !== null && $people > $places; // a person decides
+
+        if ($diet !== null) {
+            $guest->update(['dietary_restrictions' => $diet]);
+        }
+        if ($confirms) {
+            $this->confirmWholeInvitation($guest);
+        }
+        if (($confirms || $recount) && $people !== null && $people <= $places) {
+            $this->applyHeadcount($guest, $people);
+        }
+        if ($diet !== null) {
+            return $answer('data saved (AI)', $External::saved($guest, null, $diet, str_contains($message, '?'), $confirms), $person || $tooMany || str_contains($message, '?'), $confirms);
+        }
+        if ($confirms) {
+            return $answer('confirmed (AI)', $External::confirmed($guest), $person || $tooMany, true);
+        }
+        if ($action === 'request_qr' && $guest->status === 'confirmed') {
+            return $answer('pass (AI)', $External::pass($guest), $person, true);
+        }
+        if ($recount) {
+            return $answer('people changed (AI)', $External::recounted($guest), $person);
+        }
+        // Said it was done and it wasn't: the fixed rules answer
+        if (in_array($action, ['confirm', 'save_dietary', 'request_qr'], true) || ($action === 'update_headcount' && !$tooMany)) {
+            return null;
+        }
+        // With a person in the chat, only what the AI could really answer
+        if ($this->personChatting && ($person || $tooMany || $action !== 'event_question')) {
+            return $this->leftToPerson();
+        }
+        $reply = $External::fromAi($guest, $decision['reply'], $action === 'event_question');
+        return $reply === null ? null : $answer("{$action} (AI)", $reply, $person || $tooMany || $action === 'human_handoff');
+    }
+
+    private function confirmWholeInvitation(Guest $guest): void
+    {
+        $guest->update(['status' => 'confirmed']);
+        $this->applyHeadcount($guest, max(1, (int) $guest->passes));
+        EventMilestoneService::checkMilestone($guest->event_id);
     }
 
     private function replyToDocument(Guest $guest, ?Event $event, string $message): \Illuminate\Http\JsonResponse

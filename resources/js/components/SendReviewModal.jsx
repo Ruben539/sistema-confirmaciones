@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Send, X, Search, Pencil, RotateCcw } from 'lucide-react';
 
+// { } that are not a placeholder ("{28 de diciembre}") would reach the guest as they are
+export function findBadBraces(text, placeholders = []) {
+    return placeholders.reduce((t, p) => t.split(`{${p.key}}`).join(''), text).match(/\{[^{}]*\}|[{}]/)?.[0] || null;
+}
+
 /**
  * Review before a bulk WhatsApp send: who gets it, what each one gets and how the message looks.
  * Everyone starts checked; unchecking leaves a guest out of this send.
  * items: [{ id, name, phone, detail, tag, tagClass, preview }]
  * editor (optional): the text can be edited before sending, the same for everyone with placeholders.
  *   { defaultText, placeholders: [{ key, label }], hint, render(item, text) } -> onConfirm(ids, text | null)
- *   (null = not edited: the usual message)
+ *   (null = not edited: the usual message). initialText: already edited before opening the review.
  */
 export default function SendReviewModal({ open, title, description, items, confirmLabel, onConfirm, onClose, editor = null }) {
     const [selected, setSelected] = useState([]);
@@ -22,8 +27,8 @@ export default function SendReviewModal({ open, title, description, items, confi
             setSelected(items.map((i) => i.id));
             setPreviewId(items[0]?.id ?? null);
             setSearch('');
-            setEditing(false);
-            setText(editor?.defaultText || '');
+            setEditing(Boolean(editor?.initialText));
+            setText(editor?.initialText || editor?.defaultText || '');
         }
     }, [open, items, editor]);
 
@@ -40,10 +45,7 @@ export default function SendReviewModal({ open, title, description, items, confi
     const edited = Boolean(editor) && editing && text.trim() !== '' && text !== editor.defaultText;
     const previewText = edited && preview ? editor.render(preview, text) : preview?.preview;
 
-    // { } that are not a placeholder ("{28 de diciembre}") would reach the guest as they are
-    const badBraces = edited
-        ? (editor.placeholders || []).reduce((t, p) => t.split(`{${p.key}}`).join(''), text).match(/\{[^{}]*\}|[{}]/)?.[0]
-        : null;
+    const badBraces = edited ? findBadBraces(text, editor.placeholders) : null;
 
     const confirm = async () => {
         setSending(true);

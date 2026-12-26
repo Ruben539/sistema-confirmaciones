@@ -156,13 +156,18 @@ class SendWhatsAppMessageJob implements ShouldQueue
             return $guest->pending_correction_from === null || !in_array($guest->status, ['confirmed', 'attended'], true);
         }
         if ($this->messageMode === 'reminder') {
+            // External invitation: it asks for data, not for an answer (nor is there a deadline for it)
+            $external = (bool) $guest->event?->usesExternalInvitation();
             // Guest answered in the meantime: no reminder needed
-            if ($guest->status !== 'pending') {
+            if ($external ? !\App\Services\ExternalInvitation::needsReminder($guest) : $guest->status !== 'pending') {
                 return true;
             }
             // A newer reminder was queued or sent after this one (job delayed longer than the interval)
             if ($guest->reminder_sent_at && $guest->reminder_sent_at->timestamp > $this->queuedAt) {
                 return true;
+            }
+            if ($external) {
+                return false;
             }
             // The throttle may have delayed it past the RSVP deadline: a reminder no longer makes sense
             $deadline = $guest->event?->rsvpDeadline();
@@ -229,6 +234,9 @@ class SendWhatsAppMessageJob implements ShouldQueue
                 'name' => WhatsAppGateway::guestFirstName($guest),
                 'session_id' => WhatsAppThrottle::sessionForEvent($guest->event),
             ]);
+        } elseif ($this->messageMode === 'reminder' && $guest->event?->usesExternalInvitation()) {
+            $message = \App\Services\ExternalInvitation::message($guest, 'reminder', $this->customText);
+            $result = WhatsAppGateway::sendInvitation($guest, 'reminder', $message, null, WhatsAppThrottle::sessionForEvent($guest->event), $channel, (bool) $this->customText);
         } elseif ($this->messageMode === 'reminder' && $this->customText) {
             // Edited reminder: as written. Official API outside the 24 h window: inside the "notice" template
             $message = WhatsAppMessage::render($guest, $this->customText, $channel === 'cloud');
@@ -273,10 +281,14 @@ class SendWhatsAppMessageJob implements ShouldQueue
 
         if ($result['ok']) {
             $throttle->recordSent();
+            // The chat keeps what really arrived: the template with "Sí" / "No"
+            if (in_array($this->messageMode, ['invitation', 'reminder'], true)) {
+                $message = \App\Services\ExternalInvitation::arrived($guest, $this->messageMode, $channel, $message, $this->customText);
+            }
             if ($channel === 'baileys' && !($this->messageMode === 'location' && LocationNotice::knowsUs($guest))) {
                 WhatsAppGateway::countBaileysColdSend();
             }
-            \App\Models\GuestMessage::logOutgoing($guest, $channel === 'cloud' && $this->messageMode === 'invitation'
+            \App\Models\GuestMessage::logOutgoing($guest, $channel === 'cloud' && $this->messageMode === 'invitation' && !$guest->event?->usesExternalInvitation()
                 ? "[Saludo con botón «Ver invitación»]\n\n" . $message
                 : $message);
             if ($this->messageMode === 'location') {

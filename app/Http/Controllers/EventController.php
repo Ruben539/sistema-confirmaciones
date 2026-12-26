@@ -56,6 +56,7 @@ class EventController extends Controller
             ], 403);
         }
 
+        $this->prepareExternalInvitation($request);
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'event_type' => 'nullable|string|max:50',
@@ -65,6 +66,7 @@ class EventController extends Controller
             'user_id' => 'required|exists:users,id', // Assigned Wedding Planner
             'message_template' => 'nullable|string',
             'message_template_single' => 'nullable|string',
+        ] + self::EXTERNAL_INVITATION_RULES + [
             'is_enabled' => 'nullable|boolean',
             'plan_type' => 'nullable|string|in:' . Event::planKeys(),
             'max_guests' => 'nullable|integer|min:1|required_if:plan_type,custom',
@@ -81,6 +83,7 @@ class EventController extends Controller
             'rsvp_fields.bot_document' => 'nullable|boolean',
             'rsvp_fields.bot_document_only' => 'nullable|boolean',
             'rsvp_fields.bot_dietary' => 'nullable|boolean',
+            'rsvp_fields.bot_attendance' => 'nullable|boolean',
         ]);
 
         // Fixed plans always use their own capacity; only 'custom' takes a hand-set max_guests
@@ -98,6 +101,8 @@ class EventController extends Controller
             'user_id' => $validated['user_id'],
             'message_template' => $validated['message_template'] ?? "¡Hola {nombre}! Te invitamos al evento de {pareja} ✨\n📍 Lugar: {lugar}\n\nRespondé directamente a este mensaje:\n1️⃣ 1 - Confirmar Asistencia\n2️⃣ 2 - No podré asistir",
             'message_template_single' => $validated['message_template_single'] ?? null,
+            'external_invitation_url' => $validated['external_invitation_url'] ?? null,
+            'external_invitation_text' => $validated['external_invitation_text'] ?? null,
             'status' => 'active',
             'is_enabled' => $validated['is_enabled'] ?? true,
             'plan_type' => $planType,
@@ -118,6 +123,24 @@ class EventController extends Controller
         ], 201);
     }
 
+    // Text short enough to fit, with the link and the signature, in Meta's "notice" template
+    private const EXTERNAL_INVITATION_RULES = [
+        'external_invitation_url' => 'nullable|string|url:http,https|max:300',
+        'external_invitation_text' => 'nullable|string|max:600',
+    ];
+
+    // Link pasted without "https://", and { } in the text that would reach the guests as they are
+    private function prepareExternalInvitation(Request $request): void
+    {
+        $url = trim((string) $request->input('external_invitation_url'));
+        if ($url !== '' && !preg_match('#^[a-z][a-z0-9+.\-]*://#i', $url)) {
+            $request->merge(['external_invitation_url' => 'https://' . $url]);
+        }
+        if ($error = \App\Services\WhatsAppMessage::bracesError($request->input('external_invitation_text'))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['external_invitation_text' => $error]);
+        }
+    }
+
     // Every option with its value (see Event::asksOnRsvp / botAsksDietary)
     private function rsvpFields(array $input, ?Event $event = null): array
     {
@@ -130,6 +153,7 @@ class EventController extends Controller
             'bot_document_only' => $botDocument && (bool) ($input['bot_document_only'] ?? false),
             // Not sent (a panel tab opened before the option existed): stays as it was
             'bot_dietary' => (bool) ($input['bot_dietary'] ?? $event?->botAsksDietary() ?? true),
+            'bot_attendance' => (bool) ($input['bot_attendance'] ?? $event?->botAsksAttendance() ?? true),
         ];
     }
 
@@ -145,6 +169,7 @@ class EventController extends Controller
             ], 403);
         }
 
+        $this->prepareExternalInvitation($request);
         $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
             'event_type' => 'nullable|string|max:50',
@@ -154,6 +179,7 @@ class EventController extends Controller
             'user_id' => 'nullable|exists:users,id',
             'message_template' => 'nullable|string',
             'message_template_single' => 'nullable|string',
+        ] + self::EXTERNAL_INVITATION_RULES + [
             'whatsapp_channel' => 'nullable|in:auto,baileys,cloud',
             'status' => 'nullable|in:active,completed,archived',
             'is_enabled' => 'nullable|boolean',
@@ -181,6 +207,7 @@ class EventController extends Controller
             'rsvp_fields.bot_document' => 'nullable|boolean',
             'rsvp_fields.bot_document_only' => 'nullable|boolean',
             'rsvp_fields.bot_dietary' => 'nullable|boolean',
+            'rsvp_fields.bot_attendance' => 'nullable|boolean',
         ]);
 
         if (array_key_exists('rsvp_fields', $validated)) {
@@ -200,6 +227,7 @@ class EventController extends Controller
             // la planner solo edita la invitación digital (música, vestimenta, regalos, estilos)
             foreach ([
                 'title', 'event_type', 'couple_names', 'event_date', 'location', 'message_template', 'message_template_single', 'whatsapp_channel', 'status',
+                'external_invitation_url', 'external_invitation_text',
                 'rsvp_deadline_days', 'rsvp_deadline_date', 'auto_decline_expired',
                 'reminder_interval_days', 'reminder_max_count', 'rsvp_fields',
             ] as $adminOnlyField) {

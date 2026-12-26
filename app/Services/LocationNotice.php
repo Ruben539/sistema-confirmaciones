@@ -46,7 +46,13 @@ class LocationNotice
     // The bot takes the answer of a pending guest in the chat (not on a web page, nor by other means)
     public static function botConfirms(Event $event): bool
     {
-        return !$event->hasDigitalInvitation() && !$event->botOnlyTakesDocument();
+        return !$event->hasDigitalInvitation() && !$event->botOnlyTakesDocument() && !self::onlyData($event);
+    }
+
+    // External invitation where the attendance isn't asked
+    private static function onlyData(Event $event): bool
+    {
+        return $event->usesExternalInvitation() && !$event->botAsksAttendance();
     }
 
     // Starting text of a group, with its placeholders (the planner can edit it before sending)
@@ -59,7 +65,7 @@ class LocationNotice
             return $text . "\n\nTu confirmación sigue igual, no tenés que hacer nada. ¡Gracias por tu comprensión! 💛";
         }
         $deadline = $event->rsvpDeadline();
-        if (($deadline && now()->greaterThan($deadline)) || $event->botOnlyTakesDocument()) {
+        if (($deadline && now()->greaterThan($deadline)) || $event->botOnlyTakesDocument() || self::onlyData($event)) {
             return $text . "\n\n¡Gracias por tu comprensión! 💛";
         }
         $text .= "\n\nTodavía estás a tiempo de confirmar tu asistencia.";

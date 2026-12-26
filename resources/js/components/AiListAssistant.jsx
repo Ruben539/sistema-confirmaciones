@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Upload, Download, Users, AlertCircle, CheckCircle2, X, FileSpreadsheet, ChevronDown, ChevronUp, RotateCcw, MessageSquare, Copy, Check, ExternalLink, Smartphone, Send } from 'lucide-react';
 import { apiFetch } from '../api';
+import { externalFirstMessage, missingData, usesExternalInvitation } from '../externalInvitation';
 import { normalizePhone, cleanGuestName } from './ExcelUploadModal';
 import SpreadsheetGrid from './SpreadsheetGrid';
 import { SHEET_COLUMNS as COLUMNS, splitList, toInt, validateSheet, sheetRowToImport, isFilledRow, sheetPeople, downloadSheet, buildReviewWorkbookData, buildReviewWhatsAppMessage, emptySheetRow, sheetRowsFromFile, autoFixSheet, companionCellHint, fillGenericCompanions, filterConditionalTags, adaptSinglePluralPhrases } from '../guestSheet';
@@ -198,6 +199,14 @@ export default function AiListAssistant({ event, showToast, onImported }) {
             .replace(/\{lugares\}/g, placesText)
             .replace(/\{lugar\}/g, formattedLocation)
             .replace(/\{link\}/g, `${window.location.origin}/confirmar/ejemplo`);
+        if (usesExternalInvitation(event)) {
+            msg = externalFirstMessage({
+                text: event.external_invitation_text,
+                url: event.external_invitation_url,
+                missing: missingData(event, { document_number: row.document_number, dietary_restrictions: row.dietary }),
+                values: { nombre: guestName, pareja: coupleName, lugar: formattedLocation, lugares: placesText, fecha_limite: 'la fecha indicada' },
+            });
+        }
 
         const companions = splitList(row.companions);
         if (companions.length > 0 && !msg.toLowerCase().includes('acompañante')) {

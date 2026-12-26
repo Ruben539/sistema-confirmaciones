@@ -187,7 +187,8 @@ class Guest extends Model
         if (in_array($this->status, ['confirmed', 'attended'], true)) {
             return 'correction'; // apology with the right amount (their QR doesn't change)
         }
-        return $this->status === 'pending' && $this->whatsapp_status === 'sent' ? 'reminder' : null;
+        // With an external invitation the reminder asks for data, it doesn't say the places
+        return $this->status === 'pending' && $this->whatsapp_status === 'sent' && !$this->event?->usesExternalInvitation() ? 'reminder' : null;
     }
 
     // People of the invitation: the confirmed amount once they answered, otherwise the invited amount

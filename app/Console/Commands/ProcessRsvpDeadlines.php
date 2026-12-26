@@ -31,9 +31,9 @@ class ProcessRsvpDeadlines extends Command
             if (!$event->isActive()) {
                 continue;
             }
-            // Attendance is confirmed elsewhere (the bot only takes the ID number): the system doesn't know who
+            // Attendance is confirmed elsewhere (external invitation, or the bot only takes the ID number): the system doesn't know who
             // answered, so no "reply 1/2" reminders and no automatic decline of the "pending" ones
-            if ($event->botOnlyTakesDocument()) {
+            if ($event->confirmsElsewhere()) {
                 continue;
             }
             $deadlineDate = $event->rsvpDeadline();
@@ -64,6 +64,10 @@ class ProcessRsvpDeadlines extends Command
             // 2. Escenario B: Plazo vigente -> Enviar recordatorios según la frecuencia configurada en el evento
             if (now()->lessThanOrEqualTo($deadlineDate) && $event->is_enabled) {
                 $guestsToRemind = $this->guestsDueForReminder($event, $deadlineDate);
+
+                if ($guestsToRemind->isNotEmpty()) {
+                    \App\Services\SendProgress::start($event->id, 'reminder', $guestsToRemind->pluck('id')->all());
+                }
 
                 // Queue reminders through the throttled job (per-number pacing, daily limit,
                 // sending window) instead of firing them all at once

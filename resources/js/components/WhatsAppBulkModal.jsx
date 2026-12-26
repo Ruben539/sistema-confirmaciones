@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MessageSquare, ExternalLink, Copy, Check, X, Filter, Send, Sparkles, CheckCircle2, Play, Square, ShieldAlert, Clock, Pause, AlertCircle, Search, ChevronDown, ChevronUp, Users } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import { apiFetch } from '../api';
+import { asksAttendance, externalFirstMessage, missingData, usesExternalInvitation } from '../externalInvitation';
 import { filterConditionalTags, adaptSinglePluralPhrases } from '../guestSheet';
 
 export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMarkSent, bulkProgress, onBulkChanged }) {
@@ -65,6 +66,21 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
     const formatMessage = (guest) => {
         const places = Math.max(1, guest.passes || 1);
         const isSingle = places === 1;
+        if (usesExternalInvitation(event)) {
+            return externalFirstMessage({
+                text: event.external_invitation_text,
+                url: event.external_invitation_url,
+                missing: missingData(event, guest),
+                confirmed: guest.status === 'confirmed' || !asksAttendance(event.rsvp_fields),
+                values: {
+                    nombre: guest.name,
+                    pareja: event.couple_names || event.title,
+                    lugar: formatLocation(event.location),
+                    lugares: isSingle ? '1 persona' : `${places} personas`,
+                    fecha_limite: 'la fecha indicada',
+                },
+            });
+        }
         const isDigital = Boolean(event?.has_digital_invitation);
         let template = isSingle && event?.message_template_single
             ? event.message_template_single
@@ -288,7 +304,7 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
     };
 
     const stopLegacyBulkQueue = async () => {
-        if (!window.confirm('¿Detener el envío? Los mensajes que todavía no salieron no se enviarán.')) return;
+        if (!window.confirm('¿Detener los envíos en curso de este evento? Los mensajes que todavía no salieron no se enviarán.')) return;
         try {
             await apiFetch(`/api/events/${event.id}/cancel-bulk-queue`, { method: 'POST' });
         } catch (e) {
@@ -446,7 +462,7 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
                             Aceptar
                         </button>
                     </div>
-                ) : (bulkProgress?.active || bulkQueued) ? (
+                ) : (bulkProgress?.active || (bulkQueued && !bulkProgress?.finished)) ? (
                     <div className="px-6 py-4 bg-emerald-50/80 dark:bg-emerald-950/35 border-b border-emerald-200/80 dark:border-emerald-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
                         <div className="space-y-1.5 text-xs flex-1 min-w-0">
                             <div className="flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300">
@@ -457,7 +473,7 @@ export default function WhatsAppBulkModal({ isOpen, onClose, event, guests, onMa
                             </div>
                             {bulkProgress?.active && (
                                 <div className="h-1.5 rounded-full bg-emerald-200/70 dark:bg-emerald-900/50 overflow-hidden max-w-md">
-                                    <div className="h-full bg-emerald-600 transition-all" style={{ width: `${Math.round((bulkProgress.sent / Math.max(1, bulkProgress.total)) * 100)}%` }} />
+                                    <div className="h-full bg-emerald-600 transition-all" style={{ width: `${bulkProgress.percent}%` }} />
                                 </div>
                             )}
                             {bulkProgress?.worker_down && (

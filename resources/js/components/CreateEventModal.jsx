@@ -3,8 +3,9 @@ import { PlusCircle, Heart, Calendar, MapPin, User, X, Save, Edit3 } from 'lucid
 import GoogleLocationPicker from './GoogleLocationPicker';
 import DateInput from './DateInput';
 import RsvpFieldsPicker, { readRsvpFields } from './RsvpFieldsPicker';
+import ExternalInvitationPicker, { externalInvitationError, externalInvitationPayload, readExternalInvitation } from './ExternalInvitationPicker';
 import { apiFetch } from '../api';
-import { PLANS, getPlanRangeLabel } from '../plans';
+import { PLANS, getPlanRangeLabel, planIncludesDigitalInvitation } from '../plans';
 
 export const EVENT_TYPES = [
     { value: 'boda', label: '💍 Boda / Casamiento' },
@@ -34,6 +35,7 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
     const [rsvpDeadlineDays, setRsvpDeadlineDays] = useState(7);
     const [autoDeclineExpired, setAutoDeclineExpired] = useState(true);
     const [rsvpFields, setRsvpFields] = useState(readRsvpFields(null));
+    const [external, setExternal] = useState(readExternalInvitation(null));
 
     const [availableTypes, setAvailableTypes] = useState(EVENT_TYPES);
 
@@ -42,6 +44,7 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
             fetchPlanners();
             fetchEventTypes();
             setRsvpFields(readRsvpFields(eventToEdit?.rsvp_fields));
+            setExternal(readExternalInvitation(eventToEdit));
             if (eventToEdit) {
                 setTitle(eventToEdit.title || '');
                 setEventType(eventToEdit.event_type || 'boda');
@@ -103,8 +106,15 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
 
     if (!isOpen) return null;
 
+    const hasDigitalInvitation = planIncludesDigitalInvitation(planType) || Boolean(eventToEdit?.digital_invitation_addon);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const externalError = externalInvitationError(external);
+        if (externalError) {
+            setError(externalError);
+            return;
+        }
         setLoading(true);
         setError(null);
 
@@ -127,6 +137,7 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
                     rsvp_deadline_days: rsvpDeadlineDays,
                     auto_decline_expired: autoDeclineExpired,
                     rsvp_fields: rsvpFields,
+                    ...externalInvitationPayload(external),
                 })
             });
 
@@ -360,8 +371,16 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
                         </div>
                     </div>
 
-                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                        <RsvpFieldsPicker value={rsvpFields} onChange={setRsvpFields} />
+                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+                        <ExternalInvitationPicker
+                            value={external}
+                            onChange={setExternal}
+                            rsvpFields={rsvpFields}
+                            hosts={coupleNames || title}
+                            location={location}
+                            hasDigitalInvitation={hasDigitalInvitation}
+                        />
+                        <RsvpFieldsPicker value={rsvpFields} onChange={setRsvpFields} external={external.enabled && !hasDigitalInvitation} />
                     </div>
                     </div>
 

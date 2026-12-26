@@ -3,6 +3,7 @@ import { Settings, Save, X, Sparkles, MessageSquare, Heart, Calendar, MapPin, Us
 import GoogleLocationPicker from './GoogleLocationPicker';
 import DateInput from './DateInput';
 import RsvpFieldsPicker, { readRsvpFields } from './RsvpFieldsPicker';
+import ExternalInvitationPicker, { externalInvitationError, externalInvitationPayload, readExternalInvitation } from './ExternalInvitationPicker';
 import { getPlan, planIncludesDigitalInvitation } from '../plans';
 import { apiFetch } from '../api';
 import { filterConditionalTags, adaptSinglePluralPhrases } from '../guestSheet';
@@ -23,6 +24,8 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
         digital_invitation_addon: false,
         rsvp_fields: readRsvpFields(null),
     });
+    const [external, setExternal] = useState(readExternalInvitation(null));
+    const [error, setError] = useState('');
     const [templateTab, setTemplateTab] = useState('single'); // 'single' | 'group'
     const [planners, setPlanners] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -53,6 +56,8 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                 digital_invitation_addon: Boolean(event.digital_invitation_addon),
                 rsvp_fields: readRsvpFields(event.rsvp_fields),
             });
+            setExternal(readExternalInvitation(event));
+            setError('');
             setCoverPreview(event.cover_photo_url || null);
             setCoverPhotoFile(null);
             setIsRemovingCover(false);
@@ -74,6 +79,8 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
     };
 
     if (!isOpen) return null;
+
+    const hasDigitalInvitation = Boolean(formData.digital_invitation_addon) || planIncludesDigitalInvitation(event?.plan_type);
 
     // Client-side image optimization
     const compressImage = (file, maxWidth = 1920, maxHeight = 1920, quality = 0.85) => {
@@ -133,6 +140,9 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const externalError = hasDigitalInvitation ? null : externalInvitationError(external);
+        setError(externalError || '');
+        if (externalError) return;
         setLoading(true);
         try {
             const token = localStorage.getItem('auth_token');
@@ -158,14 +168,18 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                 });
             }
 
-            await onSave(event.id, formData);
-            onClose();
+            const problem = await onSave(event.id, { ...formData, ...externalInvitationPayload(external) });
+            // Not saved: stays open with what was written
+            if (problem) setError(problem);
+            else onClose();
         } catch (err) {
             console.error(err);
         } finally {
             setLoading(false);
         }
     };
+
+    const usesExternal = external.enabled && !hasDigitalInvitation;
 
     // Formatted preview message
     const isSinglePreview = templateTab === 'single';
@@ -447,6 +461,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                             >
                                                 <Trash2 className="w-3.5 h-3.5" /> Quitar Imagen
                                             </button>
+                                            {!usesExternal && (
                                             <button
                                                 type="button"
                                                 onClick={() => setShowPreview(!showPreview)}
@@ -454,6 +469,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                             >
                                                 <Smartphone className="w-3.5 h-3.5" /> {showPreview ? 'Ocultar Vista Previa' : 'Ver en WhatsApp'}
                                             </button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -487,19 +503,29 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                 <option value="cloud">Solo el WhatsApp oficial (se paga cada invitación y recordatorio)</option>
                             </select>
                             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
-                                Cada invitado sigue hablando siempre con el número que le escribió. Por el WhatsApp oficial llega primero un saludo con el botón «Ver invitación» y, al tocarlo, este mensaje.
+                                Cada invitado sigue hablando siempre con el número que le escribió. {!usesExternal && 'Por el WhatsApp oficial llega primero un saludo con el botón «Ver invitación» y, al tocarlo, este mensaje.'}
                             </p>
                         </div>
 
                         {/* What the bot and the confirmation page ask (saved in the guest list) */}
-                        <div className="pt-2">
+                        <div className="pt-2 space-y-3">
+                            <ExternalInvitationPicker
+                                value={external}
+                                onChange={setExternal}
+                                rsvpFields={formData.rsvp_fields}
+                                hosts={formData.couple_names || formData.title}
+                                location={formData.location}
+                                hasDigitalInvitation={hasDigitalInvitation}
+                            />
                             <RsvpFieldsPicker
+                                external={usesExternal}
                                 value={formData.rsvp_fields}
                                 onChange={(rsvp_fields) => setFormData({ ...formData, rsvp_fields })}
                             />
                         </div>
 
-                        {/* WhatsApp Template */}
+                        {/* WhatsApp Template (an external invitation has its own first message, above) */}
+                        {!usesExternal && (<>
                         <div className="pt-2">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                                 <label className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
@@ -621,8 +647,11 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                                 </div>
                             )}
                         </div>
+                        </>)}
 
                     </div>
+
+                    {error && <p role="alert" className="px-5 py-2 text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 shrink-0">{error}</p>}
 
                     {/* Footer (Fixed Pinned) */}
                     <div className="p-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-3 bg-zinc-50/90 dark:bg-zinc-900/90 backdrop-blur-sm shrink-0">

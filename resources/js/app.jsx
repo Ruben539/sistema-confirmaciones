@@ -2,6 +2,7 @@ import './bootstrap';
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apiFetch } from './api';
+import { canRemind, usesExternalInvitation } from './externalInvitation';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import StatsCards from './components/StatsCards';
@@ -10,6 +11,7 @@ import ExcelUploadModal from './components/ExcelUploadModal';
 import AddGuestModal from './components/AddGuestModal';
 import EventSettingsModal from './components/EventSettingsModal';
 import WhatsAppBulkModal from './components/WhatsAppBulkModal';
+import SendProgress, { SendBar, sendDetail, sendLabel } from './components/SendProgress';
 import CreateEventModal from './components/CreateEventModal';
 import PlannersManagement from './components/PlannersManagement';
 import EventsManagement from './components/EventsManagement';
@@ -73,9 +75,19 @@ function Dashboard({ user, onLogout }) {
     };
     // Unread WhatsApp messages of the active event (badge in the sidebar)
     const [unreadMessages, setUnreadMessages] = useState(0);
-    // Background bulk send of the active event (runs on the server: shown here even with the modal closed)
+    // Background sends of the active event (they run on the server: shown here even with the modal closed)
     const [bulkProgress, setBulkProgress] = useState(null);
     const [bulkTick, setBulkTick] = useState(0);
+    const [sendsHidden, setSendsHidden] = useState(false);
+    const sends = bulkProgress?.sends || [];
+    const activeSends = sends.filter((s) => s.active);
+    const showsSends = ['dashboard', 'guests'].includes(activeTab);
+    const stopSends = async () => {
+        if (!window.confirm('¿Detener los envíos en curso? Los mensajes que todavía no salieron no se enviarán.')) return;
+        const { ok, json } = await apiFetch(`/api/events/${activeEvent.id}/cancel-bulk-queue`, { method: 'POST' });
+        showToast(json?.message || (ok ? 'Envíos detenidos.' : 'No se pudieron detener los envíos.'));
+        setBulkTick((t) => t + 1);
+    };
     // Live refresh: one light request every few seconds says whether the guest list or the conversations of
     // the active event changed (confirmations, ID numbers, check-ins, messages in or out); only then the
     // screens reload. Paused while the tab is hidden, checked again as soon as it is visible.
@@ -120,18 +132,36 @@ function Dashboard({ user, onLogout }) {
             setBulkProgress(null);
             return;
         }
+        const eventId = activeEvent.id;
         let lastSent = null;
+        let timer = null;
+        let stopped = false;
+        setSendsHidden(false);
         const load = async () => {
-            const { ok, json } = await apiFetch(`/api/events/${activeEvent.id}/bulk-status`);
-            if (!ok || !json) return;
-            setBulkProgress(json.active ? json : null);
-            // New messages went out: refresh the list (sent marks, reminders)
-            if (lastSent !== null && json.sent !== lastSent) loadGuests(activeEvent.id);
-            lastSent = json.sent ?? null;
+            let running = false;
+            try {
+                const { ok, json } = await apiFetch(`/api/events/${eventId}/bulk-status`);
+                if (stopped) return;
+                if (ok && json) {
+                    running = json.active;
+                    setBulkProgress(json.sends?.length ? json : null);
+                    // New messages went out: refresh the list (sent marks, reminders)
+                    const sent = (json.sends || []).reduce((n, s) => n + s.sent, 0);
+                    if (lastSent !== null && sent !== lastSent) loadGuests(eventId);
+                    lastSent = sent;
+                }
+            } catch (err) {
+                // Network hiccup: the next check tries again
+            }
+            // Often while something is going out, so the percentage moves
+            if (!stopped) timer = setTimeout(load, running ? 5000 : 20000);
         };
+        setBulkProgress(null);
         load();
-        const timer = setInterval(load, 20000);
-        return () => clearInterval(timer);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
     }, [activeEvent?.id, isHostess, bulkTick]);
 
     const [toastMessage, setToastMessage] = useState(null);
@@ -252,9 +282,12 @@ function Dashboard({ user, onLogout }) {
                 setActiveEvent(json.event);
                 loadEvents(id);
                 showToast('Configuración del evento guardada con éxito.');
+                return null;
             }
+            return json?.message || 'No se pudo guardar la configuración del evento.';
         } catch (err) {
             console.error(err);
+            return 'Error al comunicarse con el servidor.';
         }
     };
 
@@ -277,7 +310,9 @@ function Dashboard({ user, onLogout }) {
     const handleSendReminder = (guest) => {
         openReminderReview([guest], {
             title: `Recordatorio a ${guest.name}`,
-            description: 'Le pide que confirme e indica la cantidad de lugares actual. Podés editar el texto antes de enviarlo.',
+            description: usesExternalInvitation(activeEvent)
+                ? 'Le pide que responda o mande el dato que falta y le recuerda el link de la invitación. Podés editar el texto antes de enviarlo.'
+                : 'Le pide que confirme e indica la cantidad de lugares actual. Podés editar el texto antes de enviarlo.',
             confirmLabel: 'Enviar recordatorio',
             send: async (ids, text) => {
                 if (!ids.includes(guest.id)) return;
@@ -428,7 +463,10 @@ function Dashboard({ user, onLogout }) {
         const render = (item, text) => {
             const x = info[item.id];
             if (!x) return text;
-            let out = Object.entries(x.vars || {}).reduce((t, [k, v]) => t.split(`{${k}}`).join(v), text.trim());
+            let source = text.trim();
+            // Inside Meta's notice, which already says hello (same as the server: LocationNotice::withoutGreeting)
+            if (json.external && x.channel === 'cloud' && !x.in_window) source = source.replace(/^\s*¡?\s*hola[^!\n]*!\s*(?:👋\s*)?/iu, '');
+            let out = Object.entries(x.vars || {}).reduce((t, [k, v]) => t.split(`{${k}}`).join(v), source);
             if (json.signature && !/(asistente autom[aá]tic|chat autom[aá]tic|mensaje autom[aá]tic|🤖)/i.test(out)) out += `\n\n${json.signature}`;
             if (x.channel === 'cloud' && !x.in_window) {
                 const oneLine = out.replace(/\s*[\r\n\t]+\s*/g, ' · ').replace(/ {2,}/g, ' ');
@@ -449,12 +487,12 @@ function Dashboard({ user, onLogout }) {
                 phone: g.phone,
                 detail: peopleText(Math.max(1, g.passes || 1)) + (g.reminder_count ? ` · ${g.reminder_count} recordatorio(s) enviados` : ''),
                 ...channelTag(info[g.id]),
-                preview: info[g.id]?.preview || reminderPreview(g),
+                preview: json.external && !info[g.id]?.buttons ? render(g, json.default_text) : (info[g.id]?.preview || reminderPreview(g)),
             })),
             editor: {
                 defaultText: json.default_text || '',
-                placeholders: REMINDER_PLACEHOLDERS,
-                hint: anyTemplate
+                placeholders: json.external ? [...REMINDER_PLACEHOLDERS, { key: 'pedido', label: 'Opciones y datos' }] : REMINDER_PLACEHOLDERS,
+                hint: json.external ? (anyTemplate ? 'Con el texto editado, a quienes tienen la etiqueta «Oficial · plantilla» les llega dentro del aviso aprobado por Meta: en un solo párrafo y sin botones.' : null) : anyTemplate
                     ? 'Con el texto editado, a quienes van por el WhatsApp oficial (etiqueta «Oficial · plantilla») les llega dentro del aviso aprobado por Meta: en un solo párrafo y sin los botones «Sí, voy» / «No voy a poder» (responden escribiendo). Sin editar, reciben el recordatorio con botones.'
                     : null,
                 render,
@@ -469,10 +507,13 @@ function Dashboard({ user, onLogout }) {
 
     const handleRemindAllPending = () => {
         if (!activeEvent) return;
-        const list = guests.filter((g) => g.status === 'pending' && g.whatsapp_status === 'sent' && g.phone);
+        const list = guests.filter((g) => canRemind(activeEvent, g));
+        const external = usesExternalInvitation(activeEvent);
         openReminderReview(list, {
-            title: `Recordar a pendientes (${list.length})`,
-            description: 'Recibieron la invitación y todavía no respondieron. Cada recordatorio dice la cantidad de lugares actual. Salen de a uno, con pausas y respetando el cupo diario (los que ya tuvieron un recordatorio en las últimas 12 h se saltean).',
+            title: external ? `Recordar respuesta y datos (${list.length})` : `Recordar a pendientes (${list.length})`,
+            description: external
+                ? 'No respondieron o les falta mandar un dato. A cada uno se le pide lo que le falta y se le recuerda el link. Los que ya tuvieron un recordatorio en las últimas 12 h se saltean.'
+                : 'Recibieron la invitación y todavía no respondieron. Cada recordatorio dice la cantidad de lugares actual. Salen de a uno, con pausas y respetando el cupo diario (los que ya tuvieron un recordatorio en las últimas 12 h se saltean).',
             confirmLabel: 'Enviar recordatorios',
             send: async (ids, text) => {
                 const { json } = await apiFetch(`/api/events/${activeEvent.id}/send-bulk-queue`, { method: 'POST', body: JSON.stringify({ mode: 'reminder', guest_ids: ids, text }) });
@@ -599,64 +640,31 @@ function Dashboard({ user, onLogout }) {
 
                 {/* Main Content */}
                 <main className="p-4 sm:p-8 space-y-8 flex-1">
-                    {/* Background send in progress: visible anywhere in the panel */}
-                    {bulkProgress?.active && !isWhatsAppModalOpen && (() => {
-                        const label = { invitation: 'Enviando invitaciones', reminder: 'Enviando recordatorios', corrections: 'Enviando correcciones', location: 'Enviando la ubicación corregida' }[bulkProgress.mode] || 'Enviando mensajes';
-                        const next = bulkProgress.next_at ? new Date(bulkProgress.next_at) : null;
-                        const nextText = (bulkProgress.worker_down ? '⚠️ El procesador de envíos no está funcionando en el servidor: no sale ningún mensaje.' : null)
-                            || bulkProgress.waiting
-                            || (next ? `Próximo envío a las ${next.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} (pausa anti-bloqueo)` : 'Enviando ahora…');
-                        return (
-                            <div
-                                className="fixed bottom-6 left-6 z-40 w-80 max-w-[calc(100vw-3rem)] p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900 shadow-2xl text-left space-y-2 group"
+                    {/* Background sends in the other screens (the panel and the guest list have them above the list) */}
+                    {activeSends.length > 0 && !showsSends && !sendsHidden && !isWhatsAppModalOpen && (
+                        <div className="fixed bottom-6 left-6 z-40 w-80 max-w-[calc(100vw-3rem)] p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900 shadow-2xl text-left">
+                            <button
+                                type="button"
+                                onClick={() => setSendsHidden(true)}
+                                className="absolute top-2 right-2 p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                title="Ocultar (el envío sigue)"
+                                aria-label="Ocultar (el envío sigue)"
                             >
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                    <button
-                                        onClick={() => setIsWhatsAppModalOpen(true)}
-                                        className="flex items-center gap-2 font-black text-zinc-900 dark:text-white hover:text-emerald-600 transition-colors text-left"
-                                        title="Ver el envío"
-                                    >
-                                        <span className="relative flex h-2.5 w-2.5">
-                                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                            <button type="button" onClick={() => setActiveTab('guests')} className="block w-full text-left space-y-3 cursor-pointer" title="Ver en la lista de invitados">
+                                {activeSends.map((send) => (
+                                    <span key={send.mode} className="block space-y-1.5">
+                                        <span className="flex items-center justify-between gap-2 pr-6 text-xs font-black text-zinc-900 dark:text-white">
+                                            {sendLabel(send)} <span className="text-emerald-600">{send.percent}%</span>
                                         </span>
-                                        {label}
-                                    </button>
-                                    <div className="flex items-center gap-2">
-                                        <span className="font-black text-emerald-600">{bulkProgress.percent}%</span>
-                                        <button
-                                            type="button"
-                                            onClick={async (e) => {
-                                                e.stopPropagation();
-                                                setBulkProgress(null);
-                                                if (activeEvent?.id) {
-                                                    try {
-                                                        await apiFetch(`/api/events/${activeEvent.id}/cancel-bulk-queue`, { method: 'POST' });
-                                                    } catch (err) {}
-                                                }
-                                            }}
-                                            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                                            title="Cerrar y detener envío"
-                                        >
-                                            <X className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
-                                </div>
-                                <div
-                                    onClick={() => setIsWhatsAppModalOpen(true)}
-                                    className="cursor-pointer space-y-2"
-                                    title="Ver el envío"
-                                >
-                                    <div className="h-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950 overflow-hidden">
-                                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${bulkProgress.percent}%` }} />
-                                    </div>
-                                    <div className="text-[11px] text-zinc-500">
-                                        {bulkProgress.sent} de {bulkProgress.total} enviados{bulkProgress.failed ? ` · ${bulkProgress.failed} con error` : ''} · {nextText}
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })()}
+                                        <SendBar send={send} />
+                                        <span className="block text-[11px] text-zinc-500">{sendDetail(send)}</span>
+                                    </span>
+                                ))}
+                            </button>
+                        </div>
+                    )}
 
                     {/* Toast Notification */}
                     {toastMessage && (
@@ -901,6 +909,8 @@ function Dashboard({ user, onLogout }) {
                                     </div>
                                 </div>
 
+                                <SendProgress sends={sends} onStop={stopSends} />
+
                                 <GuestList
                                     guests={guests}
                                     readOnly={isHostess || !isEventActive}
@@ -919,7 +929,7 @@ function Dashboard({ user, onLogout }) {
                                     onSendCorrections={handleSendCorrections}
                                     onSendCountCorrection={handleSendCountCorrection}
                                     onCorrectLocation={() => setIsLocationModalOpen(true)}
-                                    eventLocation={activeEvent?.location || ''}
+                                    event={activeEvent}
                                     onMergeGuests={handleMergeGuests}
                                 />
                             </div>
@@ -1031,6 +1041,8 @@ function Dashboard({ user, onLogout }) {
                                     {/* Metrics Cards */}
                                     <StatsCards stats={stats} event={activeEvent} />
 
+                                    <SendProgress sends={sends} onStop={stopSends} />
+
                                     {/* Guest List Component */}
                                     <GuestList
                                         guests={guests}
@@ -1050,7 +1062,7 @@ function Dashboard({ user, onLogout }) {
                                         onSendCorrections={handleSendCorrections}
                                         onSendCountCorrection={handleSendCountCorrection}
                                         onCorrectLocation={() => setIsLocationModalOpen(true)}
-                                        eventLocation={activeEvent?.location || ''}
+                                        event={activeEvent}
                                         onMergeGuests={handleMergeGuests}
                                     />
                                 </>
@@ -1096,7 +1108,7 @@ function Dashboard({ user, onLogout }) {
                 event={activeEvent}
                 guests={guests}
                 onMarkSent={handleMarkSent}
-                bulkProgress={bulkProgress}
+                bulkProgress={sends.find((s) => s.mode === 'invitation')}
                 onBulkChanged={() => setBulkTick((t) => t + 1)}
             />
 

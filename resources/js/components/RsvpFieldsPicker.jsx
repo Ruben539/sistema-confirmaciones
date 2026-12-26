@@ -8,6 +8,7 @@ export const readRsvpFields = (saved) => ({
     bot_document: Boolean(saved?.bot_document),
     bot_document_only: Boolean(saved?.bot_document_only),
     bot_dietary: saved?.bot_dietary !== false,
+    bot_attendance: saved?.bot_attendance !== false,
 });
 
 const WEB_OPTIONS = [
@@ -16,10 +17,19 @@ const WEB_OPTIONS = [
 ];
 const BOT_DIETARY = { key: 'bot_dietary', label: 'Preguntar por restricciones alimentarias', hint: 'Al confirmar, el bot pregunta si es celíaco, vegetariano, etc. Si está desactivado y el invitado lo cuenta igual, queda visible en «Mensajes».' };
 const BOT_DOCUMENT = { key: 'bot_document', label: 'Pedir la cédula', hint: 'Si el invitado manda su cédula en cualquier momento, el bot la guarda (podés pedirla en el texto de la invitación). Si confirma respondiendo al bot, además se la pide al terminar. Solo la del invitado.' };
+const BOT_ATTENDANCE = { key: 'bot_attendance', label: 'Preguntar si va o no va', hint: 'Usa los botones «Sí» y «No» de la invitación que ya tenés aprobada (por el bot, 1 y 2). Si lo desactivás, solo se piden los datos marcados acá.' };
 const BOT_DOCUMENT_ONLY = { key: 'bot_document_only', label: 'El bot solo recibe la cédula (la asistencia se confirma por otro medio)', hint: 'Para invitaciones con un enlace externo: el bot no pregunta asistencia, cantidad ni menú y solo habla de la cédula. Al registrarla (o si ya venía en el Excel) el chat automático termina: lo demás queda en «Mensajes» para responder a mano. No se envían recordatorios ni se cancelan pendientes al vencer el plazo.' };
 
-/** What is asked to the guest when confirming: on the web page and by the WhatsApp bot. */
-export default function RsvpFieldsPicker({ value, onChange }) {
+const EXTERNAL_HINTS = {
+    bot_document: 'Se la pide al invitado en el primer mensaje, si todavía no la tiene cargada. Solo la del invitado.',
+    bot_dietary: 'Le pregunta si es celíaco, vegetariano, etc. Si también se pide la cédula, lo pregunta después.',
+};
+
+/**
+ * What is asked to the guest when confirming: on the web page and by the WhatsApp bot. external: the event has a
+ * digital invitation made elsewhere, so the bot only takes these data and our confirmation page isn't used.
+ */
+export default function RsvpFieldsPicker({ value, onChange, external = false }) {
     const toggle = (key, checked) => onChange({
         ...value,
         [key]: checked,
@@ -41,7 +51,7 @@ export default function RsvpFieldsPicker({ value, onChange }) {
             />
             <span>
                 <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 block">{label}</span>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{(external && EXTERNAL_HINTS[key]) || hint}</span>
             </span>
         </label>
     );
@@ -53,18 +63,24 @@ export default function RsvpFieldsPicker({ value, onChange }) {
             <div>
                 <span className={title}>Qué pregunta el chatbot de WhatsApp</span>
                 <div className={group}>
-                    {option(BOT_DIETARY, { disabled: value.bot_document_only })}
+                    {external && option(BOT_ATTENDANCE)}
+                    {!external && option(BOT_DIETARY, { disabled: value.bot_document_only })}
                     {option(BOT_DOCUMENT)}
-                    {value.bot_document && option(BOT_DOCUMENT_ONLY, { nested: true })}
+                    {external && option(BOT_DIETARY)}
+                    {!external && value.bot_document && option(BOT_DOCUMENT_ONLY, { nested: true })}
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
-                    No aplica con Invitación Digital: ahí el invitado confirma en la página y el bot no interviene.
+                    {external
+                        ? 'Queda confirmado, y recibe su pase, quien responde que va o manda el dato. Lo demás lo contesta la inteligencia artificial (OpenAI) con los datos del evento y el link; lo que no sabe queda en «Mensajes».'
+                        : 'No aplica con Invitación Digital: ahí el invitado confirma en la página y el bot no interviene.'}
                 </p>
             </div>
-            <div>
-                <span className={title}>Qué se pide en la página de confirmación</span>
-                <div className={group}>{WEB_OPTIONS.map((o) => option(o))}</div>
-            </div>
+            {!external && (
+                <div>
+                    <span className={title}>Qué se pide en la página de confirmación</span>
+                    <div className={group}>{WEB_OPTIONS.map((o) => option(o))}</div>
+                </div>
+            )}
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Todo se guarda en la lista de invitados.</p>
         </div>
     );

@@ -634,7 +634,8 @@ class GuestController extends Controller
             return response()->json(['message' => 'No hay correcciones pendientes de enviar.'], 422);
         }
 
-        Cache::forget(SendWhatsAppMessageJob::cancelKey($eventId));
+        \App\Services\SendProgress::allowNew($eventId);
+        \App\Services\SendProgress::start($eventId, 'corrections', $guests->pluck('id')->all());
         $schedule = new \App\Services\SendSchedule();
         $counts = ['reminder' => 0, 'correction' => 0];
         foreach ($guests as $guest) {
@@ -646,7 +647,6 @@ class GuestController extends Controller
             $counts[$action]++;
         }
 
-        $this->trackBulk($eventId, 'corrections', $guests->pluck('id')->all());
 
         $parts = [];
         if ($counts['reminder']) $parts[] = "{$counts['reminder']} recordatorios con los lugares corregidos";
@@ -779,13 +779,14 @@ class GuestController extends Controller
             return response()->json(['message' => 'No hay invitados confirmados a los que enviar la corrección (o ya se les envió en las últimas 12 h).'], 422);
         }
 
+        \App\Services\SendProgress::allowNew($eventId);
+        \App\Services\SendProgress::start($eventId, 'corrections', $guests->pluck('id')->all());
         $schedule = new \App\Services\SendSchedule();
         foreach ($guests as $guest) {
             SendWhatsAppMessageJob::dispatch($guest->id, 'correction')->delay(now()->addSeconds($schedule->delayFor($guest, 'correction')));
         }
 
         $count = $guests->count();
-        $this->trackBulk($eventId, 'corrections', $guests->pluck('id')->all());
         return response()->json([
             'message' => $count === 1
                 ? "Corrección en camino a {$guests->first()->name}."
@@ -1096,7 +1097,7 @@ class GuestController extends Controller
                 if ($channel === 'baileys') {
                     \App\Services\WhatsAppGateway::countBaileysColdSend();
                 }
-                \App\Models\GuestMessage::logOutgoing($guest, $message);
+                \App\Models\GuestMessage::logOutgoing($guest, \App\Services\ExternalInvitation::arrived($guest, $mode, $channel, $message));
                 $guest->update([
                     'whatsapp_status' => 'sent',
                     'last_sent_at' => now(),
@@ -1164,9 +1165,11 @@ class GuestController extends Controller
             return response()->json(['message' => $error, 'guest' => $guest], 422);
         }
 
-        if ($guest->status !== 'pending') {
+        // Digital invitation made elsewhere: the reminder asks for the data that is missing, not for an answer
+        $external = (bool) $event?->usesExternalInvitation();
+        if ($external ? !\App\Services\ExternalInvitation::needsReminder($guest) : $guest->status !== 'pending') {
             return response()->json([
-                'message' => "{$guest->name} ya respondió, no necesita recordatorio.",
+                'message' => $external ? "{$guest->name} ya respondió y no le falta ningún dato." : "{$guest->name} ya respondió, no necesita recordatorio.",
                 'guest' => $guest,
             ], 422);
         }
@@ -1178,7 +1181,7 @@ class GuestController extends Controller
             ], 422);
         }
 
-        $deadline = $event?->rsvpDeadline();
+        $deadline = $external ? null : $event?->rsvpDeadline();
         if ($deadline && now()->greaterThan($deadline)) {
             return response()->json([
                 'message' => 'El plazo para confirmar ya venció (' . $deadline->format('d/m/Y') . ').',
@@ -1197,8 +1200,7 @@ class GuestController extends Controller
         // Mark as queued (the job keeps it on success and clears it if the bot rejects it)
         $guest->update([
             'reminder_sent_at' => now(),
-            'conversation_state' => 'awaiting_attendance',
-        ]);
+        ] + ($external ? [] : ['conversation_state' => 'awaiting_attendance']));
         Cache::forget("chat_closed:{$guest->id}");
         \App\Jobs\SendWhatsAppMessageJob::dispatch($guest->id, 'reminder', $request->input('text'));
 
@@ -1522,6 +1524,7 @@ class GuestController extends Controller
         $ids = array_filter((array) $request->input('guest_ids', []), 'is_numeric');
         $guests = Guest::with('event')->where('event_id', $event->id)->whereIn('id', $ids)->get();
         $Gateway = \App\Services\WhatsAppGateway::class;
+        $external = $event->usesExternalInvitation();
 
         $notice = \App\Services\WhatsAppTemplates::render('notice', ['nombre' => '{{nombre}}', 'mensaje' => '{{mensaje}}']);
 
@@ -1530,18 +1533,23 @@ class GuestController extends Controller
             'signature' => WhatsAppMessage::botSignature($event),
             // Official API outside the 24 h window: an edited text goes inside this template
             'notice_text' => $notice['text'] ?? null,
-            'guests' => $guests->map(function (Guest $guest) use ($Gateway) {
+            // The text without its own greeting inside the notice; with "buttons", the invitation template
+            'external' => $external,
+            'guests' => $guests->map(function (Guest $guest) use ($Gateway, $external) {
                 $channel = $Gateway::channelForInvitation($guest);
                 $inWindow = $channel === 'cloud' && $Gateway::inWindow((string) $guest->phone);
-                $template = $channel === 'cloud' ? \App\Services\WhatsAppTemplates::render('reminder', $Gateway::reminderParams($guest)) : null;
+                $template = $channel === 'cloud' && !$external ? \App\Services\WhatsAppTemplates::render('reminder', $Gateway::reminderParams($guest)) : null;
+                $buttons = $external && $channel === 'cloud' && \App\Services\ExternalInvitation::usesButtons($guest, 'reminder')
+                    ? \App\Services\ExternalInvitation::buttonText($guest, 'reminder') : null;
                 return [
                     'id' => $guest->id,
                     'channel' => $channel,
                     'in_window' => $inWindow,
                     'template' => $template['name'] ?? null,
-                    'preview' => $template
+                    'buttons' => $buttons !== null,
+                    'preview' => $buttons ?? ($template
                         ? $template['text'] . ($template['buttons'] ? "\n\n" . implode("\n", array_map(fn ($b) => "[ {$b} ]", $template['buttons'])) : '')
-                        : WhatsAppMessage::build($guest, 'reminder', $channel === 'cloud'),
+                        : WhatsAppMessage::build($guest, 'reminder', $channel === 'cloud')),
                     'first_name' => $Gateway::guestFirstName($guest),
                     'vars' => WhatsAppMessage::placeholders($guest, $channel === 'cloud'),
                 ];
@@ -1625,8 +1633,8 @@ class GuestController extends Controller
             return response()->json(['message' => 'No hay invitados a los que avisar: ya se les envió esta ubicación o ya no corresponde.'], 422);
         }
 
-        Cache::forget(SendWhatsAppMessageJob::cancelKey($eventId));
-        $this->trackBulk($eventId, 'location', $guests->pluck('id')->all(), $location);
+        \App\Services\SendProgress::allowNew($eventId);
+        \App\Services\SendProgress::start($eventId, 'location', $guests->pluck('id')->all(), $location);
         $schedule = new \App\Services\SendSchedule();
         foreach ($guests as $guest) {
             SendWhatsAppMessageJob::dispatch($guest->id, 'location', $validated['text'] ?? null, ['location' => $location, 'group' => $validated['group']])
@@ -1665,14 +1673,15 @@ class GuestController extends Controller
             return response()->json(['message' => 'En este evento la asistencia se confirma por otro medio y el bot solo recibe la cédula: el recordatorio pediría responder 1 / 2 por WhatsApp, por eso no se envía.'], 422);
         }
 
+        $external = $event->usesExternalInvitation();
         if ($mode === 'reminder') {
-            $deadline = $event->rsvpDeadline();
+            $deadline = $external ? null : $event->rsvpDeadline();
             if ($deadline && now()->greaterThan($deadline)) {
                 return response()->json(['message' => 'El plazo para confirmar ya venció (' . $deadline->format('d/m/Y') . ').'], 422);
             }
             // Invited but didn't answer yet (and no reminder in the last 12 h)
             $query = Guest::where('event_id', $eventId)
-                ->where('status', 'pending')
+                ->whereIn('status', $external ? ['pending', 'confirmed'] : ['pending'])
                 ->where('whatsapp_status', 'sent')
                 ->whereNotNull('phone')
                 ->where(fn ($q) => $q->whereNull('reminder_sent_at')->orWhere('reminder_sent_at', '<', now()->subHours(12)));
@@ -1683,7 +1692,10 @@ class GuestController extends Controller
             $query->whereIn('id', $guestIds);
         }
 
-        $guests = $query->get();
+        $guests = $query->with('event')->get();
+        if ($mode === 'reminder' && $external) {
+            $guests = $guests->filter(fn (Guest $g) => \App\Services\ExternalInvitation::needsReminder($g))->values();
+        }
 
         if ($guests->isEmpty()) {
             return response()->json([
@@ -1692,9 +1704,9 @@ class GuestController extends Controller
         }
 
         // A new bulk send lifts any previous cancellation for this event
-        Cache::forget(SendWhatsAppMessageJob::cancelKey($eventId));
+        \App\Services\SendProgress::allowNew($eventId);
 
-        $this->trackBulk($eventId, $mode, $guests->pluck('id')->all());
+        \App\Services\SendProgress::start($eventId, $mode, $guests->pluck('id')->all());
 
         // Stagger jobs with random gaps; the job itself enforces the real per-number pacing,
         // daily limit and sending window (see WhatsAppThrottle)
@@ -1704,8 +1716,7 @@ class GuestController extends Controller
                 // Marked as queued: the job keeps it on success and clears it if it can't be sent
                 $guest->update([
                     'reminder_sent_at' => now(),
-                    'conversation_state' => 'awaiting_attendance',
-                ]);
+                ] + ($external ? [] : ['conversation_state' => 'awaiting_attendance']));
             } else {
                 $guest->update([
                     'conversation_state' => 'awaiting_attendance',
@@ -1731,7 +1742,7 @@ class GuestController extends Controller
             default => $botLeft + $cloudLeft,
         };
 
-        $message = ($mode === 'reminder' ? "🔔 Recordatorio programado para {$count} invitados que todavía no respondieron." : "⚡ Envío programado para {$count} invitados.") . " Los mensajes salen en segundo plano, con pausas para proteger el número. Podés cerrar la página.";
+        $message = ($mode === 'reminder' ? "🔔 Recordatorio programado para {$count} invitados " . ($external ? 'que no respondieron o a los que les faltan datos.' : 'que todavía no respondieron.') : "⚡ Envío programado para {$count} invitados.") . " Los mensajes salen en segundo plano, con pausas para proteger el número. Podés cerrar la página.";
         if ($channelMode === 'auto' && $cloudOk) {
             $message .= " Hoy salen hasta {$botLeft} por el bot y el resto por el WhatsApp oficial.";
         }
@@ -1754,9 +1765,7 @@ class GuestController extends Controller
             return $denied;
         }
 
-        // Jobs queued before this moment will skip themselves
-        Cache::put(SendWhatsAppMessageJob::cancelKey($eventId), now()->timestamp, now()->addDays(4));
-        Cache::forget("bulk:{$eventId}");
+        \App\Services\SendProgress::cancel($eventId);
 
         return response()->json([
             'message' => 'Envío masivo detenido. Los mensajes pendientes no se enviarán.'
@@ -1764,8 +1773,7 @@ class GuestController extends Controller
     }
 
     /**
-     * Progress of the background bulk send of an event (invitations or reminders): sent / failed / left and
-     * why it is waiting (sending window, the bot's daily quota). It goes on with the browser closed.
+     * Progress of the background sends of an event (see SendProgress). They go on with the browser closed.
      */
     public function bulkStatus($eventId)
     {
@@ -1774,144 +1782,6 @@ class GuestController extends Controller
             return $denied;
         }
 
-        return response()->json($this->bulkProgress($eventId));
-    }
-
-    // Remembers a background send so the panel can show its progress (it goes on with the browser closed).
-    // A new send of the same kind while one is running joins it; another kind starts a new count.
-    // $location: the address of a location notice (a different one is a different send).
-    private function trackBulk($eventId, string $mode, array $ids, ?string $location = null): void
-    {
-        $previous = Cache::get("bulk:{$eventId}");
-        $join = $previous && ($previous['mode'] ?? null) === $mode && ($previous['location'] ?? null) === $location && !empty($this->bulkProgress($eventId)['active']);
-        Cache::put("bulk:{$eventId}", [
-            'mode' => $mode,
-            'location' => $location,
-            'ids' => $join ? array_values(array_unique(array_merge($previous['ids'], $ids))) : array_values($ids),
-            'started' => $join ? $previous['started'] : now()->subMinute()->timestamp,
-        ], now()->addDays(1));
-    }
-
-    private function bulkProgress($eventId): array
-    {
-        if (!\App\Services\WhatsAppGateway::automationEnabled()) {
-            return ['active' => false, 'automation' => false];
-        }
-        $bulk = Cache::get("bulk:{$eventId}");
-        if (!$bulk || empty($bulk['ids'])) {
-            return ['active' => false];
-        }
-        // The location changed again: what was queued for the previous one is dropped (see SendWhatsAppMessageJob)
-        if ($bulk['mode'] === 'location' && ($bulk['location'] ?? null) !== \App\Services\LocationNotice::location(Event::find($eventId))) {
-            Cache::forget("bulk:{$eventId}");
-            return ['active' => false];
-        }
-
-        $since = \Carbon\Carbon::createFromTimestamp($bulk['started'], config('app.timezone')); // local time, like the saved dates
-        $bufferSince = $since->copy()->subMinutes(5);
-        $ids = $bulk['ids'];
-
-        // Auto-expire bulk progress after 2 hours
-        if ($since->lt(now()->subHours(2))) {
-            Cache::forget("bulk:{$eventId}");
-            return ['active' => false];
-        }
-
-        // Sent = an outgoing message logged for the guest or guest's sent timestamp
-        $sentMessageIds = \App\Models\GuestMessage::whereIn('guest_id', $ids)
-            ->where('direction', 'out')
-            ->where('created_at', '>=', $bufferSince)
-            ->distinct()
-            ->pluck('guest_id')
-            ->all();
-
-        $guestSentIds = [];
-        if ($bulk['mode'] === 'location') {
-            // Only the notice itself counts: the bot may be answering these guests about other things
-            $sentMessageIds = Guest::with('event')->whereIn('id', $ids)
-                ->where('location_notice_sent_at', '>=', $since)
-                ->get()
-                ->filter(fn ($g) => \App\Services\LocationNotice::alreadyTold($g))
-                ->pluck('id')
-                ->all();
-        } elseif ($bulk['mode'] === 'reminder') {
-            $guestSentIds = Guest::whereIn('id', $ids)
-                ->where('reminder_sent_at', '>=', $bufferSince)
-                ->where('reminder_count', '>', 0)
-                ->pluck('id')
-                ->all();
-        } else {
-            $guestSentIds = Guest::whereIn('id', $ids)
-                ->where('whatsapp_status', 'sent')
-                ->where('last_sent_at', '>=', $bufferSince)
-                ->pluck('id')
-                ->all();
-        }
-
-        $sentIds = array_values(array_unique(array_merge($sentMessageIds, $guestSentIds)));
-        $sent = count($sentIds);
-
-        $failed = \App\Models\GuestActivity::whereIn('guest_id', $ids)
-            ->whereIn('action', ['invitation_failed', 'reminder_failed', 'location_failed', 'send_uncertain'])
-            ->where('created_at', '>=', $bufferSince)
-            ->distinct()
-            ->count('guest_id');
-
-        // Guests that no longer need it (answered meanwhile, removed...) don't wait for anything
-        $skipped = match ($bulk['mode']) {
-            'reminder' => Guest::whereIn('id', $ids)->where('status', '!=', 'pending')->whereNotIn('id', $sentIds)->count(),
-            'location' => count($ids) - count($sentIds)
-                - Guest::whereIn('id', $ids)->whereNotIn('id', $sentIds)->get()->filter(fn ($g) => \App\Services\LocationNotice::groupOf($g) !== null)->count(),
-            default => count($ids) - Guest::whereIn('id', $ids)->count(),
-        };
-
-        $total = count($ids);
-        $left = max(0, $total - $sent - $failed - $skipped);
-        if ($left === 0) {
-            Cache::forget("bulk:{$eventId}");
-        }
-
-        $now = now();
-        $waiting = null;
-        if ($left > 0) {
-            // Corrections / passes go to guests who already talk to us: the first-message quota doesn't apply
-            if (!in_array($bulk['mode'], ['corrections', 'location'], true) && !\App\Services\WhatsAppGateway::cloudInvitationsAvailable() && \App\Services\WhatsAppGateway::baileysQuotaLeft() === 0) {
-                $waiting = 'Se alcanzó el cupo diario del bot: sigue mañana.';
-            }
-        }
-
-        // When the next message may go out (the pause after the previous one, on the event's number)
-        $nextAt = null;
-        if ($left > 0) {
-            $event = Event::find($eventId);
-            $sessions = [WhatsAppThrottle::sessionForEvent($event), 'cloud'];
-            $next = collect($sessions)->map(fn ($sid) => (int) Cache::get("wa:{$sid}:next_at", 0))->filter()->min();
-            $nextAt = $next && $next > $now->timestamp ? \Carbon\Carbon::createFromTimestamp($next)->toIso8601String() : null;
-        }
-
-        // Messages that should have gone out more than 2 minutes ago and nobody took: the queue worker
-        // (php artisan queue:work) is not running on the server, so nothing is being sent
-        $workerDown = false;
-        if ($left > 0 && config('queue.default') === 'database') {
-            $workerDown = \Illuminate\Support\Facades\DB::table(config('queue.connections.database.table', 'jobs'))
-                ->whereNull('reserved_at')
-                ->where('available_at', '<=', $now->copy()->subMinutes(2)->timestamp)
-                ->exists();
-        }
-
-        return [
-            'active' => $left > 0,
-            'percent' => $total ? (int) round(($sent + $failed + $skipped) * 100 / $total) : 0,
-            'next_at' => $nextAt,
-            'worker_down' => $workerDown,
-            'mode' => $bulk['mode'],
-            'total' => $total,
-            'sent' => $sent,
-            'failed' => $failed,
-            'left' => $left,
-            'started_at' => $since->toIso8601String(),
-            'waiting' => $waiting,
-            'gap_minutes' => [round(config('whatsapp.min_delay') / 60, 1), round(config('whatsapp.max_delay') / 60, 1)],
-        ];
+        return response()->json(\App\Services\SendProgress::forEvent($eventId));
     }
 }

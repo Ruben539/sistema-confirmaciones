@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { MapPin, X, Users, Clock, Check, AlertCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MapPin, X, Users, Clock, Check, AlertCircle, RotateCcw } from 'lucide-react';
 import GoogleLocationPicker from './GoogleLocationPicker';
+import { findBadBraces } from './SendReviewModal';
 import { apiFetch } from '../api';
 
 const PLACEHOLDERS = [
@@ -44,6 +45,14 @@ function renderFor(guest, template, info) {
         : oneLine;
 }
 
+// The guest with the address being typed (not saved yet), as WhatsAppMessage::placeholders builds it
+function withLocation(guest, location) {
+    const link = (guest.channel === 'cloud' || (guest.vars?.lugar || '').includes('maps.google.com')) && !location.startsWith('http');
+    const query = encodeURIComponent(location).replace(/%20/g, '+');
+    const lugar = !location ? 'Por confirmar' : link ? `${location}\n🗺️ Ver en Google Maps: https://maps.google.com/?q=${query}` : location;
+    return { ...guest, vars: { ...guest.vars, lugar } };
+}
+
 function tagFor(guest) {
     if (guest.channel !== 'cloud') return { tag: 'Bot', tagClass: 'bg-zinc-100 text-zinc-600' };
     return { tag: guest.inside_template ? 'Oficial · plantilla' : 'Oficial · texto', tagClass: 'bg-emerald-100 text-emerald-700' };
@@ -51,7 +60,7 @@ function tagFor(guest) {
 
 /**
  * The location sent in the invitation was wrong: change it (admin only) and tell the guests, each group on its
- * own and with its own text. The text is reviewed and edited in SendReviewModal (onReview).
+ * own and with its own text, edited here with its preview. Who gets it is chosen in SendReviewModal (onReview).
  */
 export default function LocationNoticeModal({ open, event, canEdit, onClose, onEventUpdated, onReview, onQueued, showToast }) {
     const [location, setLocation] = useState('');
@@ -60,6 +69,9 @@ export default function LocationNoticeModal({ open, event, canEdit, onClose, onE
     const [saving, setSaving] = useState(false);
     const [queued, setQueued] = useState({}); // groups sent from this window, until the location changes
     const [oldInText, setOldInText] = useState(false);
+    const [group, setGroup] = useState('confirmed');
+    const [texts, setTexts] = useState({}); // edited text of each group (none = the original)
+    const textRef = useRef(null);
 
     const eventId = event?.id;
     const saved = (event?.location || '').trim();
@@ -78,6 +90,8 @@ export default function LocationNoticeModal({ open, event, canEdit, onClose, onE
         setInfo(null);
         setQueued({});
         setOldInText(false);
+        setGroup('confirmed');
+        setTexts({});
         load();
     }, [open, eventId]);
 
@@ -105,9 +119,31 @@ export default function LocationNoticeModal({ open, event, canEdit, onClose, onE
         setSaving(false);
     };
 
-    const review = (group) => {
-        const list = info.guests.filter((g) => g.group === group && !g.told);
-        const template = info.templates[group];
+    const template = info?.templates?.[group] || '';
+    const text = texts[group] ?? template;
+    const edited = text !== template;
+    const setText = (value) => setTexts((prev) => ({ ...prev, [group]: value ?? undefined }));
+    const badBraces = findBadBraces(text, PLACEHOLDERS);
+    const all = (info?.guests || []).filter((g) => g.group === group);
+    const told = all.filter((g) => g.told).length;
+    const left = all.length - told;
+    const sample = all.find((g) => !g.told) || all[0];
+    const shownLocation = canEdit ? location.trim() : saved;
+
+    const insert = (key) => {
+        const el = textRef.current;
+        const start = el?.selectionStart ?? text.length;
+        const end = el?.selectionEnd ?? start;
+        const next = `${text.slice(0, start)}{${key}}${text.slice(end)}`;
+        setText(next.slice(0, 1500));
+        requestAnimationFrame(() => {
+            el?.focus();
+            el?.setSelectionRange(start + key.length + 2, start + key.length + 2);
+        });
+    };
+
+    const review = () => {
+        const list = all.filter((g) => !g.told);
         const viaTemplate = list.some((g) => g.inside_template);
         onReview({
             title: `Avisar ubicación a ${GROUPS[group].label.toLowerCase()} (${list.length})`,
@@ -116,6 +152,7 @@ export default function LocationNoticeModal({ open, event, canEdit, onClose, onE
             items: list.map((g) => ({ id: g.id, name: g.name, phone: g.phone, ...tagFor(g), preview: renderFor(g, template, info) })),
             editor: {
                 defaultText: template,
+                initialText: edited ? text : null,
                 placeholders: PLACEHOLDERS,
                 hint: viaTemplate
                     ? 'A quienes tienen la etiqueta «Oficial · plantilla» les llega dentro del aviso aprobado por Meta: en un solo párrafo y con el saludo de la plantilla.'
@@ -142,17 +179,17 @@ export default function LocationNoticeModal({ open, event, canEdit, onClose, onE
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-fade-in">
-            <div role="dialog" aria-label="Corregir ubicación" className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div role="dialog" aria-label="Corregir ubicación" className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
                 <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-start justify-between gap-4">
                     <div>
                         <h2 className="text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2"><MapPin className="w-5 h-5 text-rose-500" /> Corregir ubicación</h2>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Cambiá la ubicación y avisá por WhatsApp a los que ya la recibieron.</p>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Cambiá la ubicación, revisá el mensaje y avisá por WhatsApp a los que ya la recibieron.</p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Cerrar" className="p-2 rounded-xl text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X className="w-5 h-5" /></button>
                 </div>
 
-                <div className="p-5 space-y-5 overflow-y-auto">
-                    <section className="space-y-3">
+                <div className="p-5 grid md:grid-cols-2 gap-6 overflow-y-auto">
+                    <section className="space-y-3 min-w-0">
                         <div className="text-xs text-zinc-600 dark:text-zinc-300">Ubicación actual: <strong className="text-zinc-900 dark:text-white">{saved || 'Sin cargar'}</strong></div>
                         {canEdit ? (
                             <>
@@ -177,38 +214,86 @@ export default function LocationNoticeModal({ open, event, canEdit, onClose, onE
                         )}
                     </section>
 
-                    <section className="space-y-2">
-                        <div className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Avisar por WhatsApp</div>
-                        {dirty && <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Guardá la ubicación nueva antes de avisar.</p>}
+                    <section className="space-y-3 min-w-0">
+                        <div className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Mensaje de WhatsApp</div>
                         {error && <p className="text-xs font-semibold text-red-600 dark:text-red-400">{error}</p>}
                         {!info && !error && <p className="text-xs text-zinc-500">Cargando invitados...</p>}
-                        {info && Object.entries(GROUPS).map(([key, g]) => {
-                            const all = info.guests.filter((x) => x.group === key);
-                            const told = all.filter((x) => x.told).length;
-                            const left = all.length - told;
-                            const Icon = g.icon;
-                            return (
-                                <div key={key} className={`rounded-2xl border p-3 flex items-center justify-between gap-3 ${g.tone}`}>
-                                    <div className="min-w-0">
-                                        <div className="text-xs font-bold flex items-center gap-1.5"><Icon className="w-3.5 h-3.5" /> {g.label} ({all.length})</div>
-                                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{g.help}{told > 0 ? ` Ya avisados: ${told}.` : ''}</p>
-                                    </div>
-                                    {queued[key] ? (
-                                        <span className="shrink-0 flex items-center gap-1 text-[11px] font-bold"><Check className="w-3.5 h-3.5" /> {queued[key]} en camino</span>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => review(key)}
-                                            disabled={dirty || saving || left === 0 || !info.location}
-                                            className="shrink-0 px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold disabled:opacity-40"
-                                        >
-                                            Revisar y avisar ({left})
-                                        </button>
-                                    )}
+                        {info && (
+                            <>
+                                <div role="tablist" className="grid grid-cols-2 gap-2">
+                                    {Object.entries(GROUPS).map(([key, g]) => {
+                                        const Icon = g.icon;
+                                        return (
+                                            <button
+                                                key={key}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={group === key}
+                                                onClick={() => setGroup(key)}
+                                                className={`rounded-xl border px-3 py-2 text-xs font-bold flex items-center justify-center gap-1.5 ${group === key ? `${g.tone} bg-zinc-50 dark:bg-zinc-800` : 'border-transparent text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800'}`}
+                                            >
+                                                <Icon className="w-3.5 h-3.5" /> {g.label} ({info.guests.filter((x) => x.group === key).length})
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-                            );
-                        })}
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">No se avisa a los que rechazaron ni a los que todavía no recibieron la invitación: a ellos les va a llegar con la ubicación nueva.</p>
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{GROUPS[group].help}{told > 0 ? ` Ya avisados: ${told}.` : ''}</p>
+
+                                <div>
+                                    <div className="flex items-center justify-between gap-2 mb-1">
+                                        <label htmlFor="location-notice-text" className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Texto para {GROUPS[group].label.toLowerCase()}</label>
+                                        {edited && (
+                                            <button type="button" onClick={() => setText(null)} className="flex items-center gap-1 text-[11px] font-bold text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+                                                <RotateCcw className="w-3.5 h-3.5" /> Usar el original
+                                            </button>
+                                        )}
+                                    </div>
+                                    <textarea
+                                        id="location-notice-text"
+                                        ref={textRef}
+                                        value={text}
+                                        onChange={(e) => setText(e.target.value)}
+                                        rows={8}
+                                        maxLength={1500}
+                                        className="w-full text-xs rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white p-2.5 outline-none focus:border-rose-400"
+                                    />
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                        {PLACEHOLDERS.map((p) => (
+                                            <button key={p.key} type="button" onClick={() => insert(p.key)} title={`Insertar {${p.key}}`} className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[10px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+                                                {p.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {badBraces && <p className="text-[11px] font-bold text-red-600 dark:text-red-400 mt-1.5">«{badBraces}» le llegaría al invitado con las llaves. Escribilo sin {'{ }'} o usá los botones de arriba.</p>}
+                                    {!badBraces && text.trim() !== '' && !text.includes('{lugar}') && <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-1.5">El texto no usa el dato «Ubicación»: revisá que diga la dirección correcta.</p>}
+                                </div>
+
+                                <div>
+                                    <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">{sample ? `Así le llega a ${sample.first_name}` : 'Vista previa'}</div>
+                                    <div className="rounded-2xl bg-[#e7ddd3] dark:bg-zinc-800 p-3 max-h-56 overflow-y-auto">
+                                        <div data-testid="location-preview" className="max-w-[95%] ml-auto bg-[#d9fdd3] dark:bg-emerald-900/60 text-zinc-900 dark:text-white rounded-xl rounded-tr-sm p-3 text-xs whitespace-pre-line break-words shadow-sm">
+                                            {sample ? renderFor(withLocation(sample, shownLocation), text, info) : 'No hay invitados en este grupo.'}
+                                        </div>
+                                    </div>
+                                    {sample?.inside_template && <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Va dentro del aviso aprobado por Meta: en un solo párrafo y con el saludo de la plantilla.</p>}
+                                </div>
+
+                                {queued[group] ? (
+                                    <p className="flex items-center justify-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 py-2"><Check className="w-4 h-4" /> {queued[group]} en camino</p>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={review}
+                                        disabled={dirty || saving || left === 0 || !info.location || Boolean(badBraces) || text.trim() === ''}
+                                        className="w-full px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold disabled:opacity-40"
+                                    >
+                                        Elegir invitados y enviar ({left})
+                                    </button>
+                                )}
+                                {dirty && <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Guardá la ubicación nueva antes de enviar.</p>}
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">No se avisa a los que rechazaron ni a los que todavía no recibieron la invitación: a ellos les va a llegar con la ubicación nueva.</p>
+                            </>
+                        )}
                     </section>
                 </div>
             </div>

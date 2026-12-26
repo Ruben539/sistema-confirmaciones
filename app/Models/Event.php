@@ -67,6 +67,8 @@ class Event extends Model
         'location',
         'message_template',
         'message_template_single',
+        'external_invitation_url', // Digital invitation made elsewhere (see usesExternalInvitation)
+        'external_invitation_text', // First WhatsApp message with that link; null = the usual one
         'whatsapp_channel',
         'status',
         'is_enabled',
@@ -94,7 +96,7 @@ class Event extends Model
         'dedications_require_approval', // Boolean: new dedications wait for approval before reaching the big screen
         'invitation_styles', // JSON: { preset, mode, primary_color, secondary_color, font_family, background_type, background_value, ... }
         'bracelet_mode', // 'none' | 'access': access bracelets for the door (see Bracelet::MODES)
-        'rsvp_fields', // JSON: { document, companions, bot_document, bot_document_only, bot_dietary } data asked when confirming (see asksOnRsvp)
+        'rsvp_fields', // JSON: { document, companions, bot_document, bot_document_only, bot_dietary, bot_attendance } data asked when confirming (see asksOnRsvp)
     ];
 
     protected $casts = [
@@ -237,7 +239,27 @@ class Event extends Model
     // e.g. an external invitation link). Digital invitation events have the bot off anyway.
     public function botOnlyTakesDocument(): bool
     {
-        return $this->asksOnRsvp('bot_document') && $this->asksOnRsvp('bot_document_only') && !$this->hasDigitalInvitation();
+        return !$this->usesExternalInvitation() && $this->asksOnRsvp('bot_document') && $this->asksOnRsvp('bot_document_only') && !$this->hasDigitalInvitation();
+    }
+
+    // External invitation: the guest is asked "1 / 2" (with the "Sí" / "No" buttons on the official number). Off: the
+    // bot only asks for the data. On unless it was turned off
+    public function botAsksAttendance(): bool
+    {
+        return (bool) (($this->rsvp_fields ?? [])['bot_attendance'] ?? true);
+    }
+
+    // The client already has a digital invitation made elsewhere: the bot reminds its link and only asks for the
+    // data chosen in rsvp_fields (see App\Services\ExternalInvitation). Our own Digital Invitation goes first.
+    public function usesExternalInvitation(): bool
+    {
+        return trim((string) $this->external_invitation_url) !== '' && !$this->hasDigitalInvitation();
+    }
+
+    // Attendance may be confirmed outside the system: no automatic reminders or automatic decline
+    public function confirmsElsewhere(): bool
+    {
+        return $this->usesExternalInvitation() || $this->botOnlyTakesDocument();
     }
 
     // Fields that only exist for the Digital Invitation module

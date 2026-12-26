@@ -122,6 +122,9 @@ class OpenAiWhatsAppService
         if ($personChatting) {
             $messages[] = ['role' => 'system', 'content' => self::PERSON_CHATTING_RULES];
         }
+        if ($event?->usesExternalInvitation()) {
+            $messages[] = ['role' => 'system', 'content' => $this->externalInvitationRules($guest, $event)];
+        }
 
         // Recent chat history so the AI understands what was just asked and avoids repeating itself
         $history = GuestMessage::where('guest_id', $guest->id)
@@ -134,6 +137,10 @@ class OpenAiWhatsAppService
             $body = trim((string) $msg->body);
             if ($body === '') {
                 continue;
+            }
+            // The ID number stays in the system
+            if ($event?->usesExternalInvitation()) {
+                $body = preg_replace('/(?<![\d.])(?:\d{1,2}(?:[. ]?\d{3}){2}|\d{5,8})(?![\d.])/u', '[cédula]', $body) ?? '';
             }
             // What a person wrote from the panel is told apart from the bot's own messages
             $byPerson = $msg->direction === 'out' && $msg->author === 'planner';
@@ -275,6 +282,28 @@ UNA PERSONA DE LA ORGANIZACIÓN TAMBIÉN ESTÁ ESCRIBIENDO EN ESTE CHAT. Seguís
 - Si le contesta a esa persona sobre otra cosa ("¿es correcto tu número?" -> "sí"), la saluda, le agradece o le habla de un tema que no podés resolver: usá `stay_silent` con `reply` vacío. Un "sí" o "no" a una pregunta que NO es sobre asistir NUNCA es `confirm` ni `decline`.
 - No repitas lo que esa persona ya dijo, no la contradigas y no te presentes de nuevo.
 PROMPT;
+
+    // Event with a digital invitation made elsewhere: what was marked in its settings, over the general rules
+    private function externalInvitationRules(Guest $guest, Event $event): string
+    {
+        $labels = ['document' => 'número de cédula', 'dietary' => 'restricciones alimentarias'];
+        $list = fn (array $keys) => implode(' y ', array_map(fn ($k) => $labels[$k], $keys)) ?: 'ninguno';
+        $asks = $list(ExternalInvitation::asks($event));
+        $missing = $list(ExternalInvitation::missing($guest));
+        $attendance = $event->botAsksAttendance()
+            ? 'SÍ: el invitado responde si va o no va (1 = va, 2 = no va, o con sus palabras).'
+            : 'NO: no le preguntes si va a venir. Si lo cuenta por su cuenta, usá igual `confirm` o `decline`.';
+
+        return <<<PROMPT
+ESTE EVENTO YA TIENE UNA INVITACIÓN DIGITAL. Estas reglas valen más que las anteriores:
+- Link de la invitación: {$event->external_invitation_url} . Ahí están el lugar, el horario, la vestimenta y todos los detalles. Es el único link que podés escribir.
+- ¿Se pregunta la asistencia por este chat? {$attendance}
+- Datos que se piden en este evento: {$asks}. A este invitado le falta: {$missing}. No pidas ningún otro dato.
+- Preguntas (`event_question`): si la respuesta está en los DATOS REALES DEL EVENTO, contestala. Si no está, decile que lo puede ver en su invitación digital y poné `needs_human = true`. Nunca inventes ni supongas qué dice la invitación.
+- No le pidas en `reply` que confirme ni que mande datos, y no preguntes cuántos van: el sistema agrega solo lo que falta.
+- El invitado no manda la cédula en este mensaje. Donde diga "[cédula]" ya la había mandado; no la repitas.
+PROMPT;
+    }
 
     private function systemPrompt(Guest $guest, ?Event $event, string $currentState, bool $canChange): string
     {

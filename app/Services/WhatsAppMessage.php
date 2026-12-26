@@ -27,6 +27,9 @@ class WhatsAppMessage
     public static function build(Guest $guest, string $mode = 'invitation', bool $mapsLink = true): string
     {
         $event = $guest->event;
+        if ($event->usesExternalInvitation()) {
+            return ExternalInvitation::message($guest, $mode);
+        }
         $greeting = self::GREETINGS[array_rand(self::GREETINGS)];
 
         $places = max(1, (int) $guest->passes);
@@ -143,6 +146,9 @@ class WhatsAppMessage
      */
     public static function reminderTemplate(\App\Models\Event $event): string
     {
+        if ($event->usesExternalInvitation()) {
+            return ExternalInvitation::template($event, 'reminder');
+        }
         $text = GuestMessages::reminder($event, '¡Hola {nombre}! 👋', '{fecha_limite}');
         if (!$event->rsvpDeadline()) {
             $text = preg_replace('/\n\n⏰[^\n]*\{fecha_limite\}[^\n]*/u', '', $text);
@@ -169,13 +175,15 @@ class WhatsAppMessage
             'lugar' => $mapsLink && $rawLocation !== 'Por confirmar' && !str_starts_with($rawLocation, 'http')
                 ? $rawLocation . "\n🗺️ Ver en Google Maps: https://maps.google.com/?q=" . urlencode($rawLocation)
                 : $rawLocation,
-            'link' => url('/confirmar/' . $guest->token),
+            'link' => $event->usesExternalInvitation() ? $event->external_invitation_url : url('/confirmar/' . $guest->token),
+            // External invitation: the data this guest still has to give
+            'pedido' => $event->usesExternalInvitation() ? ExternalInvitation::requestFor($guest) : '',
             'lugares' => $places > 1 ? "{$places} personas" : '1 persona',
             'fecha_limite' => $deadline ? $deadline->locale('es')->isoFormat('D [de] MMMM') : 'la fecha indicada',
         ];
     }
 
-    public const PLACEHOLDER_KEYS = ['nombre', 'pareja', 'lugar', 'link', 'lugares', 'fecha_limite'];
+    public const PLACEHOLDER_KEYS = ['nombre', 'pareja', 'lugar', 'link', 'lugares', 'fecha_limite', 'pedido'];
 
     /**
      * An edited text still has { } that are not one of the placeholders ("hasta el {28 de diciembre}"): the
