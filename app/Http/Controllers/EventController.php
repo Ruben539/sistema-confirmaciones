@@ -75,6 +75,12 @@ class EventController extends Controller
             'reminder_interval_days' => 'nullable|integer|min:0|max:30',
             'reminder_max_count' => 'nullable|integer|min:1|max:10',
             'auto_decline_expired' => 'nullable|boolean',
+            'rsvp_fields' => 'nullable|array',
+            'rsvp_fields.document' => 'nullable|boolean',
+            'rsvp_fields.companions' => 'nullable|boolean',
+            'rsvp_fields.bot_document' => 'nullable|boolean',
+            'rsvp_fields.bot_document_only' => 'nullable|boolean',
+            'rsvp_fields.bot_dietary' => 'nullable|boolean',
         ]);
 
         // Fixed plans always use their own capacity; only 'custom' takes a hand-set max_guests
@@ -103,12 +109,28 @@ class EventController extends Controller
             'reminder_interval_days' => $validated['reminder_interval_days'] ?? null,
             'reminder_max_count' => $validated['reminder_max_count'] ?? 3,
             'auto_decline_expired' => $validated['auto_decline_expired'] ?? true,
+            'rsvp_fields' => $this->rsvpFields($validated['rsvp_fields'] ?? []),
         ]);
 
         return response()->json([
             'message' => 'Evento creado y asignado exitosamente al Wedding Planner',
             'event' => $event->load('planner')
         ], 201);
+    }
+
+    // Every option with its value (see Event::asksOnRsvp / botAsksDietary)
+    private function rsvpFields(array $input, ?Event $event = null): array
+    {
+        $botDocument = (bool) ($input['bot_document'] ?? false);
+        return [
+            'document' => (bool) ($input['document'] ?? false),
+            'companions' => (bool) ($input['companions'] ?? false),
+            'bot_document' => $botDocument,
+            // "Only the ID number" is a variant of asking it by the bot
+            'bot_document_only' => $botDocument && (bool) ($input['bot_document_only'] ?? false),
+            // Not sent (a panel tab opened before the option existed): stays as it was
+            'bot_dietary' => (bool) ($input['bot_dietary'] ?? $event?->botAsksDietary() ?? true),
+        ];
     }
 
     public function update(Request $request, $id)
@@ -158,17 +180,11 @@ class EventController extends Controller
             'rsvp_fields.companions' => 'nullable|boolean',
             'rsvp_fields.bot_document' => 'nullable|boolean',
             'rsvp_fields.bot_document_only' => 'nullable|boolean',
+            'rsvp_fields.bot_dietary' => 'nullable|boolean',
         ]);
 
         if (array_key_exists('rsvp_fields', $validated)) {
-            $validated['rsvp_fields'] = [
-                'document' => (bool) ($validated['rsvp_fields']['document'] ?? false),
-                'companions' => (bool) ($validated['rsvp_fields']['companions'] ?? false),
-                'bot_document' => (bool) ($validated['rsvp_fields']['bot_document'] ?? false),
-            ];
-            // "Only the ID number" is a variant of asking it by the bot
-            $validated['rsvp_fields']['bot_document_only'] = $validated['rsvp_fields']['bot_document']
-                && (bool) ($request->input('rsvp_fields.bot_document_only') ?? false);
+            $validated['rsvp_fields'] = $this->rsvpFields($validated['rsvp_fields'] ?? [], $event);
         }
 
         // Only admin can reassign event ownership, change plan capacity, or toggle enablement/payment

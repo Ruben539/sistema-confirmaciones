@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { PlusCircle, Heart, Calendar, MapPin, User, X, Save, Edit3 } from 'lucide-react';
 import GoogleLocationPicker from './GoogleLocationPicker';
 import DateInput from './DateInput';
+import RsvpFieldsPicker, { readRsvpFields } from './RsvpFieldsPicker';
 import { apiFetch } from '../api';
 import { PLANS, getPlanRangeLabel } from '../plans';
 
@@ -32,6 +33,7 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
     const [isEnabled, setIsEnabled] = useState(true);
     const [rsvpDeadlineDays, setRsvpDeadlineDays] = useState(7);
     const [autoDeclineExpired, setAutoDeclineExpired] = useState(true);
+    const [rsvpFields, setRsvpFields] = useState(readRsvpFields(null));
 
     const [availableTypes, setAvailableTypes] = useState(EVENT_TYPES);
 
@@ -39,6 +41,7 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
         if (isOpen) {
             fetchPlanners();
             fetchEventTypes();
+            setRsvpFields(readRsvpFields(eventToEdit?.rsvp_fields));
             if (eventToEdit) {
                 setTitle(eventToEdit.title || '');
                 setEventType(eventToEdit.event_type || 'boda');
@@ -123,6 +126,7 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
                     is_enabled: isEnabled,
                     rsvp_deadline_days: rsvpDeadlineDays,
                     auto_decline_expired: autoDeclineExpired,
+                    rsvp_fields: rsvpFields,
                 })
             });
 
@@ -354,6 +358,10 @@ export default function CreateEventModal({ isOpen, onClose, onEventCreated, even
                                 </div>
                             </label>
                         </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                        <RsvpFieldsPicker value={rsvpFields} onChange={setRsvpFields} />
                     </div>
                     </div>
 

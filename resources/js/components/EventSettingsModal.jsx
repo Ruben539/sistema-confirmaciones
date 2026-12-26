@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Settings, Save, X, Sparkles, MessageSquare, Heart, Calendar, MapPin, User, ShieldCheck, Image as ImageIcon, Upload, Trash2, Eye, Smartphone, Check } from 'lucide-react';
 import GoogleLocationPicker from './GoogleLocationPicker';
 import DateInput from './DateInput';
+import RsvpFieldsPicker, { readRsvpFields } from './RsvpFieldsPicker';
 import { getPlan, planIncludesDigitalInvitation } from '../plans';
 import { apiFetch } from '../api';
 import { filterConditionalTags, adaptSinglePluralPhrases } from '../guestSheet';
@@ -20,7 +21,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
         whatsapp_channel: 'auto',
         user_id: '',
         digital_invitation_addon: false,
-        rsvp_fields: { document: false, companions: false, bot_document: false, bot_document_only: false },
+        rsvp_fields: readRsvpFields(null),
     });
     const [templateTab, setTemplateTab] = useState('single'); // 'single' | 'group'
     const [planners, setPlanners] = useState([]);
@@ -50,12 +51,7 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                 whatsapp_channel: event.whatsapp_channel || 'auto',
                 user_id: event.user_id || '',
                 digital_invitation_addon: Boolean(event.digital_invitation_addon),
-                rsvp_fields: {
-                    document: Boolean(event.rsvp_fields?.document),
-                    companions: Boolean(event.rsvp_fields?.companions),
-                    bot_document: Boolean(event.rsvp_fields?.bot_document),
-                    bot_document_only: Boolean(event.rsvp_fields?.bot_document_only),
-                },
+                rsvp_fields: readRsvpFields(event.rsvp_fields),
             });
             setCoverPreview(event.cover_photo_url || null);
             setCoverPhotoFile(null);
@@ -495,46 +491,12 @@ export default function EventSettingsModal({ isOpen, onClose, event, user, onSav
                             </p>
                         </div>
 
-                        {/* Data the guest fills when confirming on the web page (saved in the guest list) */}
+                        {/* What the bot and the confirmation page ask (saved in the guest list) */}
                         <div className="pt-2">
-                            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Datos a pedir al confirmar asistencia</label>
-                            <div className="space-y-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
-                                {[
-                                    { key: 'document', label: 'Número de cédula del invitado', hint: 'Obligatorio para confirmar. Si también se piden los acompañantes, se pide la cédula de cada uno (en niños es opcional).' },
-                                    { key: 'companions', label: 'Nombre de cada acompañante', hint: 'Una fila por cada persona confirmada además del invitado.' },
-                                    { key: 'bot_document', label: 'Pedir la cédula por el bot de WhatsApp', hint: 'Si el invitado manda su cédula por WhatsApp en cualquier momento, el bot la guarda (podés pedirla en el texto de la invitación). Si confirma respondiendo al bot, además se la pide al terminar. Solo la del invitado; no aplica con Invitación Digital.' },
-                                ].map(({ key, label, hint }) => (
-                                    <label key={key} className="flex items-start gap-2.5 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={Boolean(formData.rsvp_fields?.[key])}
-                                            onChange={(e) => setFormData({ ...formData, rsvp_fields: { ...formData.rsvp_fields, [key]: e.target.checked, ...(key === 'bot_document' && !e.target.checked ? { bot_document_only: false } : {}) } })}
-                                            className="mt-0.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
-                                        />
-                                        <span>
-                                            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 block">{label}</span>
-                                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>
-                                        </span>
-                                    </label>
-                                ))}
-                                {formData.rsvp_fields?.bot_document && (
-                                    <label className="flex items-start gap-2.5 cursor-pointer ml-6 pl-3 border-l-2 border-emerald-200 dark:border-emerald-800">
-                                        <input
-                                            type="checkbox"
-                                            checked={Boolean(formData.rsvp_fields?.bot_document_only)}
-                                            onChange={(e) => setFormData({ ...formData, rsvp_fields: { ...formData.rsvp_fields, bot_document_only: e.target.checked } })}
-                                            className="mt-0.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
-                                        />
-                                        <span>
-                                            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 block">El bot solo recibe la cédula (la asistencia se confirma por otro medio)</span>
-                                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Para invitaciones con un enlace externo: el bot no pregunta asistencia, cantidad ni menú y solo habla de la cédula. Al registrarla (o si ya venía en el Excel) el chat automático termina: lo demás queda en «Mensajes» para responder a mano. No se envían recordatorios ni se cancelan pendientes al vencer el plazo.</span>
-                                        </span>
-                                    </label>
-                                )}
-                            </div>
-                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
-                                Las dos primeras se piden en la página de confirmación (el enlace de la invitación); la última, en el chat con el bot. Todo se guarda en la lista de invitados.
-                            </p>
+                            <RsvpFieldsPicker
+                                value={formData.rsvp_fields}
+                                onChange={(rsvp_fields) => setFormData({ ...formData, rsvp_fields })}
+                            />
                         </div>
 
                         {/* WhatsApp Template */}

@@ -94,7 +94,7 @@ class Event extends Model
         'dedications_require_approval', // Boolean: new dedications wait for approval before reaching the big screen
         'invitation_styles', // JSON: { preset, mode, primary_color, secondary_color, font_family, background_type, background_value, ... }
         'bracelet_mode', // 'none' | 'access': access bracelets for the door (see Bracelet::MODES)
-        'rsvp_fields', // JSON: { document, companions, bot_document } data asked when confirming (see asksOnRsvp)
+        'rsvp_fields', // JSON: { document, companions, bot_document, bot_document_only, bot_dietary } data asked when confirming (see asksOnRsvp)
     ];
 
     protected $casts = [
@@ -224,6 +224,13 @@ class Event extends Model
     public function asksOnRsvp(string $field): bool
     {
         return (bool) (($this->rsvp_fields ?? [])[$field] ?? false);
+    }
+
+    // The WhatsApp bot asks about dietary restrictions after confirming. On unless it was turned off: events
+    // saved before the option existed keep asking it.
+    public function botAsksDietary(): bool
+    {
+        return (bool) (($this->rsvp_fields ?? [])['bot_dietary'] ?? true);
     }
 
     // The WhatsApp bot only takes the ID number and never handles attendance (confirmation happens elsewhere,

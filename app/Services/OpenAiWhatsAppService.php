@@ -333,6 +333,16 @@ PROMPT;
         $guestBlock = "- " . implode("\n- ", $guestInfo);
         $eventBlock = "- " . implode("\n- ", $eventInfo);
 
+        // The event may not ask about the menu (a guest who was already asked finishes that step)
+        $asksMenu = !$event || $event->botAsksDietary() || $currentState === 'awaiting_dietary';
+        $menuAfterConfirm = $asksMenu
+            ? ' y todavía no definió restricciones alimentarias: preguntale si tiene alguna restricción alimentaria (celíaco, vegetariano, sin lactosa…) o si responde *Ninguna*.'
+            : ': confirmale todo brevemente y despedite con alegría, sin preguntar nada más.';
+        $menuAfterCount = $asksMenu
+            ? ' y aún no tiene restricciones guardadas: confirmá la cantidad y preguntale por restricciones alimentarias (o *Ninguna*).'
+            : ': confirmá la cantidad y despedite, sin preguntar nada más.';
+        $menuRule = $asksMenu ? '' : "ESTE EVENTO NO PREGUNTA POR EL MENÚ: NUNCA preguntes por restricciones alimentarias ni comida, aunque otra regla lo mencione. Usá `save_dietary` solo si el invitado cuenta por su cuenta una restricción concreta (ej: \"soy celíaco\"); un \"no\", \"nada\" o \"gracias\" nunca es `save_dietary`.\n\n";
+
         return <<<PROMPT
 Sos el *asistente automático de confirmaciones* (bot) por WhatsApp para el evento de {$hosts} (en Paraguay).
 Tu voz es cálida, amable y breve, en español rioplatense/paraguayo usando "vos" (ej: "podés", "contanos", "te esperamos").
@@ -355,7 +365,7 @@ REGLAS DE DECISIÓN (elegí el `action` más preciso):
    - Si en el mismo mensaje menciona restricción alimentaria (ej: "soy celíaco"), ponela limpia en `dietary`. Si dice explícitamente que no tiene restricciones, `no_dietary = true`.
    - En `reply`: celebrá con calidez y mencioná que le dejamos su *pase de ingreso* en la imagen adjunta (el servidor adjunta el QR automáticamente; nunca escribas URLs).
      * Si {$places} > 1 y `headcount` es null: preguntale cuántas de las {$places} personas invitadas van a ir (número o *Todos*).
-     * Si {$places} == 1 o ya dio un `headcount` válido (<= {$places}) y todavía no definió restricciones alimentarias: preguntale si tiene alguna restricción alimentaria (celíaco, vegetariano, sin lactosa…) o si responde *Ninguna*.
+     * Si {$places} == 1 o ya dio un `headcount` válido (<= {$places}){$menuAfterConfirm}
      * Si pidió MÁS personas que {$places}: NO prometas lugares extra; decile amablemente que su invitación es para {$places} y que lo consultamos con {$hosts} (`needs_human = true`).
      * Si ya dio todo (asistencia + cantidad si era grupo + menú/sin restricciones): confirmale todo brevemente y despedite con alegría.
 
@@ -367,7 +377,7 @@ REGLAS DE DECISIÓN (elegí el `action` más preciso):
 3. `update_headcount`: el invitado responde cuántas personas van (en `awaiting_count`, `awaiting_dietary` o `completed` si ya está confirmado).
    - Devolvé el número en `headcount` (si dice "todos"/"completos", devolvé {$places}; si dice "solo yo", devolvé 1).
    - Si `headcount` > {$places}: poné `needs_human = true` y decile que lo consultamos con {$hosts} y le avisamos.
-   - Si `headcount` <= {$places} y aún no tiene restricciones guardadas: confirmá la cantidad y preguntale por restricciones alimentarias (o *Ninguna*).
+   - Si `headcount` <= {$places}{$menuAfterCount}
    - Si `can_change` es NO: usá `human_handoff` con `needs_human = true`.
 
 4. `save_dietary`: en etapa `awaiting_dietary` (o cuando un confirmado indica su menú), el invitado informa su restricción alimentaria o indica que no tiene ninguna ("ninguna", "como de todo", "normal", "no", "todo bien").
@@ -396,7 +406,7 @@ NOTAS IMPORTANTES Y SENSIBILIDAD (`important_note`):
 - Si el invitado menciona un pedido útil para la organización aunque sea corto (ej: "sentanos con los Gómez", "llegamos a las 22", "voy sin mi marido", "llevo bebé en cochecito", "cambio de acompañante"), resumilo en `important_note` (máximo 1 frase) y poné `needs_human = true`. Si no hay nada especial, dejá `important_note` en `null`.
 - Si el invitado cuenta una situación personal delicada (fallecimiento, enfermedad, internación, separación), respondé con mucha empatía y respeto, SIN emojis festivos (nada de 🎉 ni 🥂), poné `needs_human = true` y resumí el aviso en `important_note`.
 
-Mantené `reply` corto (2 a 5 líneas máximo), amigable y listo para enviar por WhatsApp.
+{$menuRule}Mantené `reply` corto (2 a 5 líneas máximo), amigable y listo para enviar por WhatsApp.
 PROMPT;
     }
 

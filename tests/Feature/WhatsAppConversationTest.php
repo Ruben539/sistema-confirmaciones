@@ -336,4 +336,100 @@ class WhatsAppConversationTest extends TestCase
         $this->postJson("/api/guests/{$other->id}/conversation", ['message' => 'Hola, ¿te llegó la invitación?'])->assertCreated();
         $this->assertSame([$other->id, $guest->id], $order());
     }
+
+    // ─── Event that doesn't ask about the menu (rsvp_fields.bot_dietary) ───
+
+    private function eventWithoutMenu(array $guest = [], bool $document = false): Guest
+    {
+        $guest = $this->makeGuest($guest);
+        $guest->event->update(['rsvp_fields' => ['bot_document' => $document, 'bot_dietary' => false]]);
+        return $guest;
+    }
+
+    public function test_bot_asks_the_menu_unless_it_is_turned_off(): void
+    {
+        $guest = $this->makeGuest(); // saved before the option existed
+        $this->assertStringContainsString('restricción alimentaria', $this->says('1'));
+        $this->assertSame('awaiting_dietary', $guest->fresh()->conversation_state);
+
+        // Turned off with the question already made: that answer is still taken, "no" is not a cancellation
+        $guest->event->update(['rsvp_fields' => ['bot_dietary' => false]]);
+        $this->says('no');
+        $this->assertSame(['confirmed', 'Sin restricciones'], [$guest->fresh()->status, $guest->fresh()->dietary_restrictions]);
+    }
+
+    public function test_without_the_menu_question_the_chat_ends_after_confirming(): void
+    {
+        $guest = $this->eventWithoutMenu();
+        $reply = $this->says('1');
+
+        $this->assertStringNotContainsString('restricción', $reply);
+        $this->assertStringContainsString('finaliza acá', $reply);
+        $this->assertSame(['confirmed', 'completed', null], [$guest->fresh()->status, $guest->fresh()->conversation_state, $guest->fresh()->dietary_restrictions]);
+    }
+
+    public function test_without_the_menu_question_a_group_says_how_many_and_then_the_document(): void
+    {
+        $guest = $this->eventWithoutMenu(['adults' => 3], document: true);
+        $this->assertStringContainsString('¿Cuántos van a ir?', $this->says('1'));
+
+        $reply = $this->says('2');
+        $this->assertStringNotContainsString('restricción', $reply);
+        $this->assertStringNotContainsString('finaliza acá', $reply);
+        $this->assertStringContainsString('número de cédula', $reply);
+        $this->assertSame(['awaiting_document', 2], [$guest->fresh()->conversation_state, (int) $guest->fresh()->confirmed_passes]);
+
+        $this->says('1234567');
+        $this->assertSame(['completed', '1234567'], [$guest->fresh()->conversation_state, $guest->fresh()->document_number]);
+    }
+
+    public function test_ai_does_not_ask_the_menu_when_it_is_turned_off(): void
+    {
+        $guest = $this->eventWithoutMenu();
+        $this->aiDecides(['action' => 'confirm', 'reply' => '¡Qué alegría! ¿Tenés alguna restricción alimentaria?']);
+        $reply = $this->says('sí, ahí voy a estar');
+
+        $this->assertStringNotContainsString('restricción', $reply);
+        $this->assertSame(['confirmed', 'completed'], [$guest->fresh()->status, $guest->fresh()->conversation_state]);
+        Http::assertSent(fn ($r) => str_contains($r->body(), 'ESTE EVENTO NO PREGUNTA POR EL MEN'));
+    }
+
+    public function test_ai_saves_a_restriction_told_without_asking_but_not_a_plain_no(): void
+    {
+        $guest = $this->eventWithoutMenu(['status' => 'confirmed', 'conversation_state' => 'completed', 'confirmed_adults' => 1, 'confirmed_passes' => 1]);
+        $this->aiDecides(['action' => 'save_dietary', 'no_dietary' => true, 'reply' => '¡Gracias!']);
+        $this->says('no, nada más');
+        $this->assertNull($guest->fresh()->dietary_restrictions);
+        $this->assertSame('confirmed', $guest->fresh()->status);
+    }
+
+    public function test_ai_saves_a_restriction_the_guest_tells(): void
+    {
+        $guest = $this->eventWithoutMenu(['status' => 'confirmed', 'conversation_state' => 'completed', 'confirmed_adults' => 1, 'confirmed_passes' => 1]);
+        $this->aiDecides(['action' => 'save_dietary', 'dietary' => 'Celíaco', 'reply' => 'Anotado']);
+        $this->says('ah, soy celíaco');
+        $this->assertSame('Celíaco', $guest->fresh()->dietary_restrictions);
+    }
+
+    public function test_the_options_are_saved_when_creating_and_editing_the_event(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $data = ['title' => 'Boda', 'couple_names' => 'Ana & Luis', 'user_id' => User::factory()->create(['role' => 'planner'])->id];
+
+        $id = $this->postJson('/api/events', $data + ['rsvp_fields' => ['bot_dietary' => false, 'bot_document' => true]])->assertCreated()->json('event.id');
+        $event = Event::find($id);
+        $this->assertFalse($event->botAsksDietary());
+        $this->assertTrue($event->asksOnRsvp('bot_document'));
+
+        // Edited without saying anything about it: stays as it was
+        $this->putJson("/api/event/{$id}", ['title' => 'Otra'])->assertOk();
+        $this->putJson("/api/event/{$id}", ['rsvp_fields' => ['bot_document' => false]])->assertOk();
+        $this->assertFalse($event->fresh()->botAsksDietary());
+        $this->putJson("/api/event/{$id}", ['rsvp_fields' => ['bot_dietary' => true]])->assertOk();
+        $this->assertTrue($event->fresh()->botAsksDietary());
+
+        $default = $this->postJson('/api/events', $data)->assertCreated()->json('event.id');
+        $this->assertTrue(Event::find($default)->botAsksDietary());
+        $this->assertFalse(Event::find($default)->asksOnRsvp('bot_document'));
+    }
 }

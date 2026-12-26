@@ -108,7 +108,16 @@ class GuestMessages
             $text .= " Sirve para las *{$guest->confirmed_passes} personas*.";
         }
 
-        return $text . "\n\n" . self::menuQuestion();
+        return $text . self::menuOrEnd($guest);
+    }
+
+    // Next step after the attendance: the menu question, or the end of the chat when the event doesn't ask it
+    // (the guest's state was already set: see Event::botAsksDietary)
+    private static function menuOrEnd(Guest $guest): string
+    {
+        return $guest->conversation_state === 'completed'
+            ? "\n\n¡Te esperamos! 🥂" . self::automaticChatNote($guest->event)
+            : "\n\n" . self::menuQuestion();
     }
 
     private static function menuQuestion(): string
@@ -138,7 +147,7 @@ class GuestMessages
             $text .= "\nSi al final se suma alguien, avisanos (tenés hasta {$places} lugares).";
         }
 
-        return $text . "\n\n" . self::menuQuestion();
+        return $text . self::menuOrEnd($guest);
     }
 
     // Didn't understand twice: keep the whole invitation and move on
@@ -147,7 +156,7 @@ class GuestMessages
         $places = (int) $guest->passes;
 
         return "¡Gracias, " . self::firstName($guest) . "! 😊 Dejamos reservados los *{$places} lugares*. Si van menos, escribinos por ejemplo *Somos 2* y lo actualizamos."
-            . "\n\n" . self::menuQuestion();
+            . self::menuOrEnd($guest);
     }
 
     // "Somos 2" after having confirmed
@@ -330,6 +339,12 @@ class GuestMessages
         return "¡Gracias, {$name}! {$menu}"
             . "\n\nTe dejamos de nuevo tu pase 🎟️ por las dudas. ¡Nos vemos en la fiesta! 🥂"
             . self::automaticChatNote($event);
+    }
+
+    // The AI's reply asks about the menu (in an event that doesn't ask it)
+    public static function asksMenu(string $reply): bool
+    {
+        return str_contains($reply, '?') && preg_match('/restricci[oó]n|cel[ií]ac|vegetarian|sin lactosa|al[eé]rgi/iu', $reply);
     }
 
     // ───────── After answering ─────────

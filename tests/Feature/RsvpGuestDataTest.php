@@ -136,7 +136,7 @@ class RsvpGuestDataTest extends TestCase
             ->putJson("/api/event/{$guest->event_id}", ['rsvp_fields' => ['document' => true, 'companions' => false]])
             ->assertOk();
 
-        $this->assertSame(['document' => true, 'companions' => false, 'bot_document' => false, 'bot_document_only' => false], $guest->event->fresh()->rsvp_fields);
+        $this->assertSame(['document' => true, 'companions' => false, 'bot_document' => false, 'bot_document_only' => false, 'bot_dietary' => true], $guest->event->fresh()->rsvp_fields);
 
         // "Only the ID number" needs the bot to ask it
         $this->actingAs($admin, 'sanctum')

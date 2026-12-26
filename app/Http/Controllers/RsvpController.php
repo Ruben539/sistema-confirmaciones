@@ -956,6 +956,13 @@ class RsvpController extends Controller
         return (bool) preg_match('/\bno puedo\b(?!\s*(?:ir|asistir|estar|acompa|viajar|[.,!]|$))/u', $msgClean);
     }
 
+    // Attendance (and how many) answered: the menu question, unless the event doesn't ask it. With "completed" the
+    // chat goes on to the ID number if the event asks for it (see askDocumentIfNeeded).
+    private function stateAfterAttendance(?Event $event): string
+    {
+        return !$event || $event->botAsksDietary() ? 'awaiting_dietary' : 'completed';
+    }
+
     private const HEADCOUNT_WORDS = ['uno' => 1, 'una' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10];
 
     /**
@@ -1234,7 +1241,7 @@ class RsvpController extends Controller
             }
             if ($people !== null) {
                 $this->applyHeadcount($guest, $people);
-                $guest->update(['conversation_state' => 'awaiting_dietary']);
+                $guest->update(['conversation_state' => $this->stateAfterAttendance($event)]);
                 return response()->json(['processed' => true, 'reason' => 'Headcount saved', 'reply' => GuestMessages::headcountSaved($guest, $people)]);
             }
 
@@ -1250,7 +1257,7 @@ class RsvpController extends Controller
                 return response()->json(['processed' => false, 'reason' => 'Headcount not understood', 'reply' => GuestMessages::askHeadcountAgain($guest)]);
             }
             \Illuminate\Support\Facades\Cache::forget("headcount_ask:{$guest->id}");
-            $guest->update(['conversation_state' => 'awaiting_dietary']);
+            $guest->update(['conversation_state' => $this->stateAfterAttendance($event)]);
             return response()->json(['processed' => true, 'reason' => 'Headcount kept as invited', 'reply' => GuestMessages::headcountKeptAll($guest)]);
         }
 
@@ -1325,7 +1332,7 @@ class RsvpController extends Controller
 
             $guest->update([
                 'status' => 'confirmed',
-                'conversation_state' => $askHeadcount ? 'awaiting_count' : 'awaiting_dietary',
+                'conversation_state' => $askHeadcount ? 'awaiting_count' : $this->stateAfterAttendance($event),
                 'confirmed_adults' => $confAdults,
                 'confirmed_youth' => $guest->youth,
                 'confirmed_children' => $guest->children,
@@ -1499,6 +1506,11 @@ class RsvpController extends Controller
         $dietary = $decision['dietary'];
         $noDietary = $decision['no_dietary'];
         $reply = $decision['reply'];
+        // A guest who was already asked finishes that step even if the option was turned off since
+        $asksMenu = !$event || $event->botAsksDietary() || $currentState === 'awaiting_dietary';
+        if (!$asksMenu) {
+            $noDietary = false;
+        }
 
         // Asking for places for someone else is always seen by a person, whatever the AI decided
         if ($decision['needs_human'] || self::asksForPlaces($msgClean)) {
@@ -1570,7 +1582,7 @@ class RsvpController extends Controller
 
             $hasDietaryAnswer = $noDietary || ($dietary !== null && $dietary !== '');
             $askHeadcount = $confPasses > 1 && $validHeadcount === null && !$askedOverCap;
-            $nextState = $askHeadcount ? 'awaiting_count' : ($hasDietaryAnswer ? 'completed' : 'awaiting_dietary');
+            $nextState = $askHeadcount ? 'awaiting_count' : ($hasDietaryAnswer ? 'completed' : $this->stateAfterAttendance($event));
 
             \Illuminate\Support\Facades\Cache::forget("headcount_ask:{$guest->id}");
             \Illuminate\Support\Facades\Cache::forget("chat_closed:{$guest->id}");
@@ -1593,6 +1605,11 @@ class RsvpController extends Controller
             }
 
             EventMilestoneService::checkMilestone($guest->event_id);
+
+            // The event doesn't ask the menu but the AI did: the usual text instead
+            if (!$asksMenu && !$hasDietaryAnswer && GuestMessages::asksMenu($reply)) {
+                $reply = $askedOverCap ? GuestMessages::headcountReview($guest, $event) : GuestMessages::confirmed($guest, $event, $askHeadcount);
+            }
 
             return response()->json([
                 'processed' => true,
@@ -1677,7 +1694,11 @@ class RsvpController extends Controller
                 ]);
                 $attachQr = true;
             } elseif ($currentState === 'awaiting_count' || $newlyConfirmed) {
-                $guest->update(['conversation_state' => 'awaiting_dietary']);
+                $guest->update(['conversation_state' => $this->stateAfterAttendance($event)]);
+            }
+
+            if (!$asksMenu && !$hasDietaryAnswer && GuestMessages::asksMenu($reply)) {
+                $reply = $currentState === 'completed' ? GuestMessages::headcountUpdated($guest, $headcount) : GuestMessages::headcountSaved($guest, $headcount);
             }
 
             $payload = [
@@ -1696,6 +1717,16 @@ class RsvpController extends Controller
         }
 
         if ($action === 'save_dietary') {
+            // Nobody asked about the menu: only a restriction they tell on their own is saved ("no", "nada" or
+            // "gracias" are about something else)
+            if (!$asksMenu && $dietary === null) {
+                return response()->json([
+                    'processed' => false,
+                    'reason' => 'Menu not asked in this event (AI)',
+                    'reply' => GuestMessages::asksMenu($reply) ? GuestMessages::chatFinished($guest, $event) : $reply,
+                ]);
+            }
+
             if (!$isAttending && $currentState !== 'awaiting_dietary') {
                 return response()->json([
                     'processed' => false,
