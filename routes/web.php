@@ -151,6 +151,9 @@ Route::prefix('api')->group(function () {
         Route::get('/events/{eventId}/changes', [\App\Http\Controllers\EventChangesController::class, 'show'])->middleware('throttle:120,1');
         Route::post('/events/{eventId}/send-corrections', [GuestController::class, 'sendCorrections']);
         Route::post('/events/{eventId}/send-count-correction', [GuestController::class, 'sendCountCorrection']);
+        // Corrected location: who would get it and how it looks / send it to one group
+        Route::get('/events/{eventId}/location-notice', [GuestController::class, 'locationNotice']);
+        Route::post('/events/{eventId}/location-notice', [GuestController::class, 'sendLocationNotice']);
         Route::post('/events/{eventId}/guests/merge', [GuestController::class, 'mergeGuests']);
         Route::delete('/events/{eventId}/guests/clear', [GuestController::class, 'destroyAll']);
 

@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import {
     Search, Plus, Upload, Send, Trash2, Copy, Check, Pencil, CheckCircle2,
     Clock, Utensils, ChevronLeft, ChevronRight, ArrowUpDown, Filter, Users,
-    User, Download, QrCode, BellRing, AlertCircle, X
+    User, Download, QrCode, BellRing, AlertCircle, X, MapPin
 } from 'lucide-react';
 
 const STATUS_SELECT_STYLES = {
@@ -28,6 +28,8 @@ export default function GuestList({
     onRemindAllPending,
     onSendCorrections,
     onSendCountCorrection,
+    onCorrectLocation,
+    eventLocation = '',
     onMergeGuests,
     // Anfitriona: only sees the list (no adding, importing, sending, editing or deleting)
     readOnly = false,
@@ -316,6 +318,18 @@ export default function GuestList({
                                 >
                                     <Send className="w-3.5 h-3.5" />
                                     <span>Correcciones ({pendingCorrectionsCount})</span>
+                                </button>
+                            )}
+
+                            {onCorrectLocation && (
+                                <button
+                                    type="button"
+                                    onClick={onCorrectLocation}
+                                    title="Cambiar la ubicación del evento y avisar a los confirmados y a los pendientes"
+                                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-semibold transition-all border border-stone-200/90 dark:border-zinc-700/80 cursor-pointer"
+                                >
+                                    <MapPin className="w-3.5 h-3.5 text-rose-500" />
+                                    <span>Corregir ubicación</span>
                                 </button>
                             )}
 
@@ -776,6 +790,11 @@ export default function GuestList({
                                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-stone-100 dark:bg-zinc-800/80 text-stone-500 dark:text-zinc-400">
                                                     <Clock className="w-3 h-3" /> Sin enviar
                                                 </span>
+                                            )}
+                                            {guest.location_notice && guest.location_notice === eventLocation.trim() && (
+                                                <div className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap" title={`Se le avisó por WhatsApp: ${guest.location_notice}`}>
+                                                    <MapPin className="w-3 h-3" /> Ubicación avisada
+                                                </div>
                                             )}
                                         </td>
 

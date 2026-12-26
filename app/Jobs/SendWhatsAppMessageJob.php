@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Models\Guest;
+use App\Services\LocationNotice;
+use App\Services\SendSchedule;
 use App\Services\WhatsAppGateway;
 use App\Services\WhatsAppMessage;
 use App\Services\WhatsAppThrottle;
@@ -29,12 +31,15 @@ class SendWhatsAppMessageJob implements ShouldQueue
     protected $queuedAt;
     // Reminder text edited by the planner before sending (with placeholders); null = the usual reminder
     protected $customText = null;
+    // Mode "location": ['location' => the address being announced, 'group' => whose text $customText is]
+    protected $notice = null;
 
-    public function __construct($guestId, $messageMode = 'invitation', ?string $customText = null)
+    public function __construct($guestId, $messageMode = 'invitation', ?string $customText = null, ?array $notice = null)
     {
         $this->guestId = $guestId;
         $this->messageMode = $messageMode;
         $this->queuedAt = now()->timestamp;
+        $this->notice = $notice;
         $this->customText = $customText !== null && trim($customText) !== '' ? $customText : null;
     }
 
@@ -82,13 +87,9 @@ class SendWhatsAppMessageJob implements ShouldQueue
             return;
         }
 
-        // Which number writes: the guest's own, or by the event (auto = the bot up to its daily quota).
-        // The QR pass goes to someone who already talks to us: their number, outside the first-message quota.
-        $toKnownGuest = in_array($this->messageMode, ['pass', 'correction'], true);
-        $channel = $toKnownGuest
-            ? WhatsAppGateway::channelFor($guest)
-            : WhatsAppGateway::channelForInvitation($guest);
-        if (!$toKnownGuest && $channel === 'baileys' && WhatsAppGateway::baileysQuotaLeft() === 0) {
+        // Which number writes, and whether it's a first message (the bot has a daily quota for those)
+        [$channel, $firstMessage] = SendSchedule::route($guest, $this->messageMode);
+        if ($firstMessage && $channel === 'baileys' && WhatsAppGateway::baileysQuotaLeft() === 0) {
             // The bot already wrote first to as many people as is safe today
             $tomorrow = now()->addDay()->startOfDay();
             $this->release(max(60, (int) now()->diffInSeconds($tomorrow, false) + random_int(0, 900)));
@@ -99,7 +100,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
         // Only one message at a time per phone number, even with several workers
         $lock = $throttle->lock();
         if (!$lock) {
-            $this->release(random_int(15, 45));
+            $this->release($channel === 'cloud' ? random_int(2, 5) : random_int(15, 45));
             return;
         }
 
@@ -128,12 +129,22 @@ class SendWhatsAppMessageJob implements ShouldQueue
         if ($guest) {
             // Let the next reminder run pick it up again
             $this->clearReminderMark($guest);
+            if ($this->messageMode === 'location') {
+                \App\Models\GuestActivity::record($guest, 'location_failed', 'No se pudo enviar la ubicación corregida');
+            }
         }
         Log::error("WhatsApp Job failed for guest {$this->guestId}: " . $e->getMessage());
     }
 
     private function alreadyHandled(Guest $guest): bool
     {
+        if ($this->messageMode === 'location') {
+            // Declined meanwhile, already told (queued twice), or the location changed again after queueing:
+            // a text written for the previous address must not go out
+            return LocationNotice::groupOf($guest) === null
+                || LocationNotice::location($guest->event) !== ($this->notice['location'] ?? null)
+                || LocationNotice::alreadyTold($guest);
+        }
         if ($this->messageMode === 'correction') {
             // Apology with the right number of people: only to guests who confirmed, and once (the same
             // correction queued twice, e.g. the button pressed again, goes out one time)
@@ -206,7 +217,19 @@ class SendWhatsAppMessageJob implements ShouldQueue
 
         // Through the bot, no automatic Maps link: links to people who don't have the number saved are what
         // gets reported as spam
-        if ($this->messageMode === 'reminder' && $this->customText) {
+        if ($this->messageMode === 'location') {
+            // Answered while it was waiting: the text of the group the guest is in now
+            $group = LocationNotice::groupOf($guest);
+            $text = $this->customText && $group === ($this->notice['group'] ?? null)
+                ? $this->customText
+                : LocationNotice::template($guest->event, $group);
+            $message = LocationNotice::render($guest, $text, $channel);
+            $result = WhatsAppGateway::sendText($guest->phone, $message, null, [
+                'channel' => $channel,
+                'name' => WhatsAppGateway::guestFirstName($guest),
+                'session_id' => WhatsAppThrottle::sessionForEvent($guest->event),
+            ]);
+        } elseif ($this->messageMode === 'reminder' && $this->customText) {
             // Edited reminder: as written. Official API outside the 24 h window: inside the "notice" template
             $message = WhatsAppMessage::render($guest, $this->customText, $channel === 'cloud');
             $result = WhatsAppGateway::sendText($guest->phone, $message, null, [
@@ -243,20 +266,32 @@ class SendWhatsAppMessageJob implements ShouldQueue
         if (!$result['ok'] && !empty($result['uncertain'])) {
             // Timeout: it may have been sent anyway. Don't retry to avoid a duplicate message.
             $throttle->recordSent();
-            \App\Models\GuestActivity::record($guest, 'send_uncertain', ($this->messageMode === 'reminder' ? 'Recordatorio' : 'Invitación') . ': WhatsApp tardó en responder, puede que no se haya enviado');
+            \App\Models\GuestActivity::record($guest, 'send_uncertain', (['reminder' => 'Recordatorio', 'location' => 'Ubicación corregida'][$this->messageMode] ?? 'Invitación') . ': WhatsApp tardó en responder, puede que no se haya enviado');
             Log::warning("WhatsApp Job: timeout sending to {$guest->name} ({$cleanPhone}); not retrying to avoid a duplicate. Check manually. " . ($result['error'] ?? ''));
             return;
         }
 
         if ($result['ok']) {
             $throttle->recordSent();
-            if ($channel === 'baileys') {
+            if ($channel === 'baileys' && !($this->messageMode === 'location' && LocationNotice::knowsUs($guest))) {
                 WhatsAppGateway::countBaileysColdSend();
             }
-            \App\Models\GuestMessage::logOutgoing($guest, $channel === 'cloud' && $this->messageMode !== 'reminder'
+            \App\Models\GuestMessage::logOutgoing($guest, $channel === 'cloud' && $this->messageMode === 'invitation'
                 ? "[Saludo con botón «Ver invitación»]\n\n" . $message
                 : $message);
-            if ($this->messageMode === 'reminder') {
+            if ($this->messageMode === 'location') {
+                $asksAnswer = $guest->status === 'pending' && LocationNotice::botConfirms($guest->event);
+                $guest->update([
+                    'location_notice' => LocationNotice::location($guest->event),
+                    'location_notice_sent_at' => now(),
+                    'whatsapp_channel' => $channel,
+                    // It asks again to answer 1 / 2: the bot has to take that answer
+                ] + ($asksAnswer ? ['conversation_state' => 'awaiting_attendance'] : []));
+                if ($asksAnswer) {
+                    Cache::forget("chat_closed:{$guest->id}");
+                }
+                \App\Models\GuestActivity::record($guest, 'location_sent', 'Se le envió la ubicación corregida: ' . $guest->location_notice);
+            } elseif ($this->messageMode === 'reminder') {
                 $guest->update([
                     'reminder_sent_at' => now(),
                     'reminder_count' => (int) $guest->reminder_count + 1,
@@ -283,7 +318,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
         }
 
         Log::warning("WhatsApp Job: rejected for {$guest->name}: " . ($result['error'] ?? ''));
-        \App\Models\GuestActivity::record($guest, $this->messageMode === 'reminder' ? 'reminder_failed' : 'invitation_failed', 'El WhatsApp del sistema rechazó el envío (revisar el número)');
+        \App\Models\GuestActivity::record($guest, ['reminder' => 'reminder_failed', 'location' => 'location_failed'][$this->messageMode] ?? 'invitation_failed', 'El WhatsApp del sistema rechazó el envío (revisar el número)');
         $this->clearReminderMark($guest);
     }
 

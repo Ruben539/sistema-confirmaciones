@@ -22,6 +22,7 @@ import HostessesManagement from './components/HostessesManagement';
 import AppReleases from './components/AppReleases';
 import MessagesInbox from './components/MessagesInbox';
 import SendReviewModal from './components/SendReviewModal';
+import LocationNoticeModal from './components/LocationNoticeModal';
 import WhatsAppWeb from './components/WhatsAppWeb';
 import AiListAssistant from './components/AiListAssistant';
 import BraceletsPanel from './components/BraceletsPanel';
@@ -288,6 +289,8 @@ function Dashboard({ user, onLogout }) {
 
     // Review window before bulk sends: who gets it, what, and how the message looks
     const [sendReview, setSendReview] = useState(null);
+    // "The location was wrong": change it and tell the confirmed / pending guests
+    const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
     const firstName = (g) => (g.name || '').trim().split(' ')[0];
     const peopleText = (n) => `${n} ${n === 1 ? 'persona' : 'personas'}`;
@@ -598,7 +601,7 @@ function Dashboard({ user, onLogout }) {
                 <main className="p-4 sm:p-8 space-y-8 flex-1">
                     {/* Background send in progress: visible anywhere in the panel */}
                     {bulkProgress?.active && !isWhatsAppModalOpen && (() => {
-                        const label = { invitation: 'Enviando invitaciones', reminder: 'Enviando recordatorios', corrections: 'Enviando correcciones' }[bulkProgress.mode] || 'Enviando mensajes';
+                        const label = { invitation: 'Enviando invitaciones', reminder: 'Enviando recordatorios', corrections: 'Enviando correcciones', location: 'Enviando la ubicación corregida' }[bulkProgress.mode] || 'Enviando mensajes';
                         const next = bulkProgress.next_at ? new Date(bulkProgress.next_at) : null;
                         const nextText = (bulkProgress.worker_down ? '⚠️ El procesador de envíos no está funcionando en el servidor: no sale ningún mensaje.' : null)
                             || bulkProgress.waiting
@@ -915,6 +918,8 @@ function Dashboard({ user, onLogout }) {
                                     onRemindAllPending={handleRemindAllPending}
                                     onSendCorrections={handleSendCorrections}
                                     onSendCountCorrection={handleSendCountCorrection}
+                                    onCorrectLocation={() => setIsLocationModalOpen(true)}
+                                    eventLocation={activeEvent?.location || ''}
                                     onMergeGuests={handleMergeGuests}
                                 />
                             </div>
@@ -1044,6 +1049,8 @@ function Dashboard({ user, onLogout }) {
                                         onRemindAllPending={handleRemindAllPending}
                                         onSendCorrections={handleSendCorrections}
                                         onSendCountCorrection={handleSendCountCorrection}
+                                        onCorrectLocation={() => setIsLocationModalOpen(true)}
+                                        eventLocation={activeEvent?.location || ''}
                                         onMergeGuests={handleMergeGuests}
                                     />
                                 </>
@@ -1102,6 +1109,22 @@ function Dashboard({ user, onLogout }) {
                         showToast(editingEvent ? `Evento "${newEvent.title}" actualizado` : `Evento "${newEvent.title}" creado`);
                         loadEvents(newEvent.id);
                     }}
+                />
+            )}
+
+            {activeEvent && !isHostess && (
+                <LocationNoticeModal
+                    open={isLocationModalOpen}
+                    event={activeEvent}
+                    canEdit={user?.role === 'admin'}
+                    onClose={() => setIsLocationModalOpen(false)}
+                    onEventUpdated={(updated) => {
+                        setActiveEvent((prev) => (prev?.id === updated.id ? { ...prev, ...updated } : prev));
+                        setEvents((prev) => prev.map((e) => (e.id === updated.id ? { ...e, ...updated } : e)));
+                    }}
+                    onReview={setSendReview}
+                    onQueued={() => setBulkTick((t) => t + 1)}
+                    showToast={showToast}
                 />
             )}
 

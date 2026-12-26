@@ -25,6 +25,8 @@ class ProcessRsvpDeadlines extends Command
         $remindersCount = 0;
         $autoDeclinedCount = 0;
 
+        // One plan for all the events: the official number is shared
+        $schedule = new \App\Services\SendSchedule();
         foreach ($events as $event) {
             if (!$event->isActive()) {
                 continue;
@@ -65,12 +67,10 @@ class ProcessRsvpDeadlines extends Command
 
                 // Queue reminders through the throttled job (per-number pacing, daily limit,
                 // sending window) instead of firing them all at once
-                $delay = 0;
                 foreach ($guestsToRemind as $guest) {
                     // Mark as queued so the next run doesn't queue it again; the job clears it if it fails
                     $guest->update(['reminder_sent_at' => now()]);
-                    SendWhatsAppMessageJob::dispatch($guest->id, 'reminder')->delay(now()->addSeconds($delay));
-                    $delay += \App\Services\WhatsAppThrottle::randomGap();
+                    SendWhatsAppMessageJob::dispatch($guest->id, 'reminder')->delay(now()->addSeconds($schedule->delayFor($guest, 'reminder')));
                     $remindersCount++;
                 }
             }
