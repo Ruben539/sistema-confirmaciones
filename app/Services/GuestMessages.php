@@ -344,7 +344,54 @@ class GuestMessages
     // The AI's reply asks about the menu (in an event that doesn't ask it)
     public static function asksMenu(string $reply): bool
     {
-        return str_contains($reply, '?') && preg_match('/restricci[oó]n|cel[ií]ac|vegetarian|sin lactosa|al[eé]rgi/iu', $reply);
+        return self::withoutMenuQuestion($reply) !== trim($reply);
+    }
+
+    // The AI's reply without the sentences that ask about the menu; "" when it said nothing else
+    public static function withoutMenuQuestion(string $reply): string
+    {
+        $food = '/restricci[oó]n|cel[ií]ac|vegetarian|vegan|lactosa|gluten|al[eé]rgi|intoleran|\bdieta|com[eé]s de todo|men[uú] especial/iu';
+        $asks = '/\?|\b(?:cont[aá](?:nos|me)|dec[ií](?:nos|me)|avis[aá](?:nos|me)|indic[aá](?:nos|me)|coment[aá](?:nos|me)|respond[eé](?:nos|me)?|escrib[ií](?:nos|me))\b/iu';
+        $removed = false;
+        $lines = [];
+        foreach (preg_split('/\R/u', trim($reply)) as $line) {
+            $kept = [];
+            $afterQuestion = false;
+            foreach (preg_split('/(?<=[.!?…])\s+|\s*(?=¿)/u', $line, -1, PREG_SPLIT_NO_EMPTY) as $part) {
+                $isMenu = preg_match($food, $part) && preg_match($asks, $part)
+                    // What follows the question: "(celíaco, vegetariano…)", "Contanos, o respondé *Ninguna*"
+                    || $afterQuestion && (preg_match('/^\(/u', $part) && preg_match($food, $part) || preg_match('/\bningun[ao]\b/iu', $part));
+                if (!$isMenu) {
+                    $kept[] = $part;
+                    $afterQuestion = false;
+                    continue;
+                }
+                // What introduces it: "Una última cosita: ¿...?", "Es a las 21, ¿...?"
+                if ($kept && str_starts_with($part, '¿')) {
+                    $before = array_pop($kept);
+                    if (!preg_match('/:\s*$/u', $before)) {
+                        $before = preg_replace('/(?:[\s,;]+y)?[\s,;]*$/u', '', $before);
+                        if (preg_match('/[\p{L}\p{N}]/u', $before) && !preg_match('/^y$/iu', trim($before))) {
+                            $kept[] = $before;
+                        }
+                    }
+                }
+                $removed = $afterQuestion = true;
+            }
+            $lines[] = implode(' ', $kept);
+        }
+        if (!$removed) {
+            return trim($reply);
+        }
+        $text = trim(preg_replace('/\n{3,}/', "\n\n", implode("\n", $lines)));
+
+        return preg_match('/[\p{L}\p{N}]/u', $text) ? $text : '';
+    }
+
+    // Confirmed guest who writes while the ID number is still to be asked (the question is added after this)
+    public static function alreadyConfirmed(Guest $guest): string
+    {
+        return '¡Hola, ' . self::firstName($guest) . '! 😊 Tu asistencia ya está confirmada ✅';
     }
 
     // ───────── After answering ─────────

@@ -358,6 +358,95 @@ class WhatsAppConversationTest extends TestCase
         $this->assertSame(['confirmed', 'Sin restricciones'], [$guest->fresh()->status, $guest->fresh()->dietary_restrictions]);
     }
 
+    // Confirmed and asked about the menu before the option was turned off
+    private function askedBeforeTurningItOff(array $guest = [], bool $document = false): Guest
+    {
+        return $this->eventWithoutMenu($guest + [
+            'status' => 'confirmed', 'conversation_state' => 'awaiting_dietary', 'confirmed_adults' => 1, 'confirmed_passes' => 1,
+        ], $document);
+    }
+
+    public static function messagesToADroppedMenu(): array
+    {
+        return [['hola'], ['gracias'], ['👍'], ['a qué hora es?'], ['sí'], [str_repeat('Los queremos mucho. ', 20)]];
+    }
+
+    #[DataProvider('messagesToADroppedMenu')]
+    public function test_turning_the_menu_off_also_stops_it_for_guests_already_asked(string $message): void
+    {
+        $guest = $this->askedBeforeTurningItOff();
+        $this->assertStringNotContainsString('restricci', (string) $this->says($message));
+        $this->assertSame(['confirmed', null], [$guest->fresh()->status, $guest->fresh()->dietary_restrictions]);
+    }
+
+    public function test_a_file_sent_to_a_dropped_menu_does_not_ask_it(): void
+    {
+        $this->askedBeforeTurningItOff();
+        $reply = $this->postJson('/api/rsvp/incoming-whatsapp', ['phone' => '595981123456', 'message' => '', 'media_type' => 'audio', 'channel' => 'baileys'])->assertOk()->json('reply');
+        $this->assertNotEmpty($reply);
+        $this->assertStringNotContainsString('restricci', $reply);
+    }
+
+    public function test_a_late_menu_answer_is_saved_and_a_real_cancellation_still_works(): void
+    {
+        $guest = $this->askedBeforeTurningItOff();
+        $this->says('soy celíaco');
+        $this->assertSame(['confirmed', 'soy celíaco', 'completed'], [$guest->fresh()->status, $guest->fresh()->dietary_restrictions, $guest->fresh()->conversation_state]);
+
+        $guest->update(['conversation_state' => 'awaiting_dietary', 'dietary_restrictions' => null]);
+        $this->says('no vamos a poder ir');
+        $this->assertSame('declined', $guest->fresh()->status);
+    }
+
+    public function test_a_dropped_menu_goes_on_to_the_document(): void
+    {
+        $guest = $this->askedBeforeTurningItOff(document: true);
+        $this->assertNull($this->says('👍')); // nothing sent: the step isn't lost
+        $reply = $this->says('hola');
+        $this->assertStringContainsString('número de cédula', $reply);
+        $this->assertStringNotContainsString('finaliz', $reply);
+        $this->assertStringNotContainsString('restricci', $reply);
+        $this->assertSame('awaiting_document', $guest->fresh()->conversation_state);
+        $this->says('1234567');
+        $this->assertSame(['1234567', 'completed'], [$guest->fresh()->document_number, $guest->fresh()->conversation_state]);
+    }
+
+    public function test_ai_yes_to_a_dropped_menu_does_not_restart_the_confirmation(): void
+    {
+        $guest = $this->askedBeforeTurningItOff(['adults' => 3, 'confirmed_adults' => 2, 'confirmed_passes' => 2]);
+        $this->aiDecides(['action' => 'confirm', 'reply' => '¡Te esperamos!']);
+        $this->assertStringContainsString('¡Te esperamos!', $this->says('sí, dale, ahí estaremos'));
+        $this->assertSame([2, 'completed'], [(int) $guest->fresh()->confirmed_passes, $guest->fresh()->conversation_state]);
+    }
+
+    public static function aiActions(): array
+    {
+        return [['event_question'], ['clarify'], ['human_handoff'], ['request_qr'], ['decline']];
+    }
+
+    #[DataProvider('aiActions')]
+    public function test_ai_never_asks_the_menu_whatever_it_decides(string $action): void
+    {
+        $this->eventWithoutMenu(['status' => 'confirmed', 'conversation_state' => 'completed', 'confirmed_adults' => 1, 'confirmed_passes' => 1]);
+        $this->aiDecides(['action' => $action, 'reply' => 'Es a las 21, ¿tenés alguna restricción alimentaria? (celíaco, vegetariano…). Contanos, o respondé *Ninguna*.']);
+        $reply = $this->says('buenas, una consulta sobre la fiesta');
+        $this->assertStringContainsString('Es a las 21', $reply);
+        $this->assertDoesNotMatchRegularExpression('/restricci|celíaco|Ninguna/u', $reply);
+    }
+
+    public function test_only_the_menu_question_is_removed_from_the_ai_text(): void
+    {
+        foreach ([
+            '¿Tenés alguna restricción alimentaria?' => '',
+            "¡Genial!\n\n🍽️ Una última cosita: ¿tenés alguna restricción alimentaria?" => '¡Genial!',
+            'Es a las 21. Contanos si tenés alguna alergia.' => 'Es a las 21.',
+            'Anotamos que sos celíaco. ¿Vas a venir?' => 'Anotamos que sos celíaco. ¿Vas a venir?',
+            'Es a las 21.30 en el salón. ¡Te esperamos!' => 'Es a las 21.30 en el salón. ¡Te esperamos!',
+        ] as $said => $sent) {
+            $this->assertSame($sent, \App\Services\GuestMessages::withoutMenuQuestion($said));
+        }
+    }
+
     public function test_without_the_menu_question_the_chat_ends_after_confirming(): void
     {
         $guest = $this->eventWithoutMenu();

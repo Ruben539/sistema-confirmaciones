@@ -647,6 +647,7 @@ class RsvpController extends Controller
             } else {
                 $stateBefore = $guest->status === 'pending' ? 'awaiting_attendance' : ($guest->conversation_state ?? 'awaiting_attendance');
                 $response = $this->replyToGuest($guest, $message);
+                $this->closeDroppedMenuStep($guest, $response);
                 $response = $this->askDocumentIfNeeded($guest, $stateBefore, $response);
                 $response = $this->leaveToPersonIfChatting($message, $response);
             }
@@ -731,6 +732,72 @@ class RsvpController extends Controller
         $data['reply'] = GuestMessages::withoutChatEndNote($data['reply']) . "\n\n" . GuestMessages::documentQuestion();
         $data['conversation_state'] = 'awaiting_document';
         unset($data['guest']);
+        $response->setData($data);
+
+        return $response;
+    }
+
+    // The guest was being asked the menu when the option was turned off (Event::botAsksDietary): it isn't asked again
+    private static function menuStepDropped(Guest $guest): bool
+    {
+        return $guest->status !== 'pending' && $guest->conversation_state === 'awaiting_dietary'
+            && $guest->event && !$guest->event->botAsksDietary();
+    }
+
+    // That step ends with the next thing the bot answers, so askDocumentIfNeeded can go on to the ID number. If nothing
+    // is sent (an emoji, a person chatting) it stays as it was: the ID number would be left without asking.
+    private function closeDroppedMenuStep(Guest $guest, \Illuminate\Http\JsonResponse $response): void
+    {
+        $guest->refresh();
+        if (!$this->personChatting && self::menuStepDropped($guest) && !empty($response->getData(true)['reply'])) {
+            $guest->update(['conversation_state' => 'completed']);
+        }
+    }
+
+    // The menu the guest answers late, to the question made before the option was turned off; null = something else
+    private function lateMenuAnswer(string $message, string $msgClean): ?string
+    {
+        if (preg_match(self::NO_DIET_PATTERN, $msgClean)) {
+            return $this->answersThePerson($msgClean, 'awaiting_dietary') ? null : 'Sin restricciones';
+        }
+        $isMenu = preg_match(self::FOOD_PATTERN, $msgClean) && !self::isQuestion($msgClean) && !str_contains($message, '?')
+            && !preg_match(self::STRONG_DECLINE_PATTERN, $msgClean) && mb_strlen($message) < self::LONG_MESSAGE_CHARS;
+
+        return $isMenu ? trim($message) : null;
+    }
+
+    private function saveLateMenu(Guest $guest, Event $event, string $diet): \Illuminate\Http\JsonResponse
+    {
+        $guest->update(['dietary_restrictions' => $diet, 'conversation_state' => 'completed']);
+
+        return response()->json([
+            'processed' => true,
+            'reason' => 'Menu answered after the option was turned off',
+            'status' => $guest->status,
+            'conversation_state' => 'completed',
+            'guest' => $guest,
+            'reply' => GuestMessages::menuSaved($guest, $event, $diet === 'Sin restricciones' ? null : $diet),
+            'media_url' => 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=' . urlencode($guest->token),
+        ]);
+    }
+
+    /**
+     * Event that doesn't ask the menu: whatever OpenAI decided, its text goes out without that question.
+     * null = nothing else was said: the fixed rules answer.
+     */
+    private function withoutAiMenuQuestion(?Event $event, \Illuminate\Http\JsonResponse $response): ?\Illuminate\Http\JsonResponse
+    {
+        $data = $response->getData(true);
+        if (!$event || $event->botAsksDietary() || empty($data['reply']) || !GuestMessages::asksMenu($data['reply'])) {
+            return $response;
+        }
+        $data['reply'] = GuestMessages::withoutMenuQuestion($data['reply']);
+        if ($data['reply'] === '') {
+            if (!isset($data['status'])) {
+                return null;
+            }
+            unset($data['reply']); // the answer was already saved: the rules must not process it again
+        }
         $response->setData($data);
 
         return $response;
@@ -1030,7 +1097,14 @@ class RsvpController extends Controller
         if ($this->personChatting && ($person || $tooMany || $action !== 'event_question')) {
             return $this->leftToPerson();
         }
-        $reply = $External::fromAi($guest, $decision['reply'], $action === 'event_question');
+        $text = (string) $decision['reply'];
+        if (!$event->botAsksDietary() && GuestMessages::asksMenu($text)) {
+            $text = GuestMessages::withoutMenuQuestion($text);
+            if ($text === '') {
+                return null;
+            }
+        }
+        $reply = $External::fromAi($guest, $text, $action === 'event_question');
         return $reply === null ? null : $answer("{$action} (AI)", $reply, $person || $tooMany || $action === 'human_handoff');
     }
 
@@ -1305,6 +1379,16 @@ class RsvpController extends Controller
             $currentState = 'awaiting_attendance';
         }
 
+        // Asked the menu before the option was turned off: that step is over, only its answer is still taken
+        $menuDropped = self::menuStepDropped($guest);
+        $lateMenu = $menuDropped ? $this->lateMenuAnswer($message, $msgClean) : null;
+        if ($menuDropped) {
+            $currentState = 'completed';
+            if ($lateMenu === 'Sin restricciones') {
+                return $this->saveLateMenu($guest, $event, $lateMenu); // "no" here is never "I'm not going"
+            }
+        }
+
         // ID number sent at any point (event with rsvp_fields.bot_document, e.g. asked in the invitation
         // text): saved in the guest's cédula. Only when the message is just the number or says it is a
         // cédula, so amounts or other numbers are never taken; the number is never sent to OpenAI.
@@ -1380,9 +1464,13 @@ class RsvpController extends Controller
             && in_array($msgClean, ['1', '1️⃣', '2', '2️⃣'], true);
         if (!$isExactQuickButton && OpenAiWhatsAppService::isEnabled()) {
             $aiResponse = $this->replyWithOpenAi($guest, $event, $message, $currentState);
+            $aiResponse = $aiResponse ? $this->withoutAiMenuQuestion($event, $aiResponse) : null;
             if ($aiResponse !== null) {
                 return $aiResponse;
             }
+        }
+        if ($lateMenu !== null) {
+            return $this->saveLateMenu($guest, $event, $lateMenu);
         }
 
         if ($this->answersThePerson($msgClean, $currentState)) {
@@ -1448,6 +1536,11 @@ class RsvpController extends Controller
 
                 // Any other comment after answering: it's an automatic chat and it's over, with who to contact.
                 // Answer once per day, then silence, and flag for the planner in the panel.
+                // (The ID number is still to be asked: the chat isn't over, see askDocumentIfNeeded)
+                if ($menuDropped && $guest->status === 'confirmed' && $event->asksOnRsvp('bot_document') && trim((string) $guest->document_number) === '') {
+                    $this->needsPerson = $this->needsPerson || !$this->isCourtesyOrEmojiOnly($message);
+                    return response()->json(['processed' => false, 'reason' => 'Menu step dropped', 'reply' => GuestMessages::alreadyConfirmed($guest)]);
+                }
                 $this->needsPerson = true;
                 if (\Illuminate\Support\Facades\Cache::add("chat_closed:{$guest->id}", true, now()->addDay())) {
                     return response()->json([
@@ -1740,8 +1833,7 @@ class RsvpController extends Controller
         $dietary = $decision['dietary'];
         $noDietary = $decision['no_dietary'];
         $reply = $decision['reply'];
-        // A guest who was already asked finishes that step even if the option was turned off since
-        $asksMenu = !$event || $event->botAsksDietary() || $currentState === 'awaiting_dietary';
+        $asksMenu = !$event || $event->botAsksDietary();
         if (!$asksMenu) {
             $noDietary = false;
         }
@@ -1779,7 +1871,7 @@ class RsvpController extends Controller
             }
 
             // Already confirmed while asking for dietary restrictions: don't re-trigger confirmation
-            if ($isAttending && $currentState === 'awaiting_dietary') {
+            if ($isAttending && ($currentState === 'awaiting_dietary' || self::menuStepDropped($guest))) {
                 if ($noDietary || $dietary !== null) {
                     $guest->update([
                         'dietary_restrictions' => $noDietary ? 'Sin restricciones' : $dietary,
@@ -2058,6 +2150,8 @@ class RsvpController extends Controller
         $currentState = $guest->conversation_state ?? 'awaiting_attendance';
         if ($guest->status === 'pending') {
             $currentState = 'awaiting_attendance';
+        } elseif (self::menuStepDropped($guest)) {
+            $currentState = 'completed';
         }
 
         // Stickers on already-completed chats are usually friendly reactions: log silently, don't nag

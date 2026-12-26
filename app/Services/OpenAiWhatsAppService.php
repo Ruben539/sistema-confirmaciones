@@ -362,8 +362,8 @@ PROMPT;
         $guestBlock = "- " . implode("\n- ", $guestInfo);
         $eventBlock = "- " . implode("\n- ", $eventInfo);
 
-        // The event may not ask about the menu (a guest who was already asked finishes that step)
-        $asksMenu = !$event || $event->botAsksDietary() || $currentState === 'awaiting_dietary';
+        // The event may not ask about the menu
+        $asksMenu = !$event || $event->botAsksDietary();
         $menuAfterConfirm = $asksMenu
             ? ' y todavía no definió restricciones alimentarias: preguntale si tiene alguna restricción alimentaria (celíaco, vegetariano, sin lactosa…) o si responde *Ninguna*.'
             : ': confirmale todo brevemente y despedite con alegría, sin preguntar nada más.';
