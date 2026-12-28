@@ -174,8 +174,16 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
     });
     const [isGeneratingAiPalette, setIsGeneratingAiPalette] = useState(false);
     const [isGeneratingAiCopy, setIsGeneratingAiCopy] = useState(false);
+    const [aiCooldown, setAiCooldown] = useState(0);
     const [aiStyleVibe, setAiStyleVibe] = useState('');
     const [aiFeedback, setAiFeedback] = useState(null);
+    const [aiCopyFeedback, setAiCopyFeedback] = useState(null);
+
+    useEffect(() => {
+        if (aiCooldown <= 0) return;
+        const t = setTimeout(() => setAiCooldown((s) => Math.max(0, s - 1)), 1000);
+        return () => clearTimeout(t);
+    }, [aiCooldown]);
 
     // Form state
     const initialBgPath = event.background_music_path || '';
@@ -414,6 +422,7 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
     };
 
     const handleGenerateAiPalette = async () => {
+        if (isGeneratingAiPalette || aiCooldown > 0) return;
         setIsGeneratingAiPalette(true);
         setError(null);
         setAiFeedback(null);
@@ -428,20 +437,52 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                     ...json.palette,
                     preset: 'ai_custom'
                 }));
-                setAiFeedback(json.palette.explanation || '¡Paleta exclusiva generada por Gemini!');
+                const sourceTag = json.provider === 'openai' ? ' (vía OpenAI respaldo)' : json.provider === 'cache' ? ' (caché)' : ' (vía Gemini)';
+                setAiFeedback((json.palette.explanation || '¡Paleta exclusiva generada con IA!') + sourceTag);
+                if (json.provider !== 'cache') setAiCooldown(8);
             } else {
                 setError(json?.message || 'No se pudo generar la paleta con IA.');
             }
         } catch (err) {
-            setError('Error al conectar con Gemini AI.');
+            setError('Error al conectar con el servicio de IA.');
         } finally {
             setIsGeneratingAiPalette(false);
         }
     };
 
+    // Instant zero-cost curated templates so planners don't need to call AI for standard copy
+    const applyQuickCopyTemplate = (tone) => {
+        const hosts = event.couple_names || event.title || 'nosotros';
+        const isWedding = (event.event_type || '').toLowerCase().includes('boda');
+        const templates = {
+            romantic: {
+                welcome: `Con muchísima alegría queremos invitarte a compartir este día tan especial junto a ${hosts}.\n\nTu presencia hace que esta celebración sea inolvidable. ¡Te esperamos para brindar, celebrar y crear los mejores recuerdos juntos!`,
+                dress: isWedding
+                    ? 'Agradecemos reservar los tonos blanco y marfil exclusivamente para la novia. Sugerimos vestimenta elegante y calzado cómodo para disfrutar toda la noche.'
+                    : 'Te invitamos a venir con tu mejor look para celebrar con nosotros. Sugerimos calzado cómodo para disfrutar la pista de baile.',
+            },
+            formal: {
+                welcome: `Tenemos el honor de invitarte a celebrar junto a ${hosts} una velada muy especial.\n\nSerá un privilegio contar con tu compañía en este momento tan importante para nosotros. Por favor, confirmá tu asistencia para recibir tu pase de ingreso.`,
+                dress: isWedding
+                    ? 'Código de vestimenta formal / etiqueta. Rogamos evitar los colores blanco, marfil y crema.'
+                    : 'Código de vestimenta formal / elegante. Agradecemos respetar la etiqueta sugerida para la ocasión.',
+            },
+            festive: {
+                welcome: `¡Llegó el momento de festejar! ${hosts} te invita a vivir una noche llena de música, alegría y buenos momentos.\n\nConfirmá tu lugar, prepará tu mejor energía y vení a celebrar con nosotros hasta el final.`,
+                dress: 'Vení elegante pero cómodo/a para bailar toda la noche. Si el evento es al aire libre, tené en cuenta llevar un abrigo liviano.',
+            },
+        };
+        const chosen = templates[tone] || templates.romantic;
+        setWelcomeMessage(chosen.welcome);
+        setDressCodeNotes(chosen.dress);
+        setAiCopyFeedback('Plantilla rápida aplicada (sin consumo de IA). Podés editar el texto libremente.');
+    };
+
     const handleGenerateAiCopy = async (tone = 'romantic') => {
+        if (isGeneratingAiCopy || aiCooldown > 0) return;
         setIsGeneratingAiCopy(true);
         setError(null);
+        setAiCopyFeedback(null);
         try {
             const { ok, json } = await apiFetch(`/api/events/${event.id}/ai-invitation-copy`, {
                 method: 'POST',
@@ -450,6 +491,11 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
             if (ok && json?.copy) {
                 if (json.copy.welcome_message) setWelcomeMessage(json.copy.welcome_message);
                 if (json.copy.dress_code_notes) setDressCodeNotes(json.copy.dress_code_notes);
+                const sourceTag = json.provider === 'openai' ? 'OpenAI (respaldo)' : json.provider === 'cache' ? 'caché' : 'Gemini';
+                setAiCopyFeedback(`Textos redactados con ${sourceTag}.`);
+                if (json.provider !== 'cache') setAiCooldown(8);
+            } else {
+                setError(json?.message || 'No se pudieron generar los textos con IA.');
             }
         } catch (err) {
             setError('Error al generar textos con IA.');
@@ -621,9 +667,9 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
         },
         {
             id: 'dress_code',
-            label: 'Dress Code',
+            label: 'Vestimenta & Bienvenida',
             shortLabel: 'Vestimenta',
-            desc: 'Etiqueta y colores sugeridos',
+            desc: 'Código de vestimenta y saludo inicial',
             icon: Shirt,
             iconColor: 'text-indigo-400',
             configured: Boolean(dressCode),
@@ -801,15 +847,15 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                                         </div>
                                         <div>
                                             <h4 className="text-xs font-black uppercase text-pink-300 tracking-wider">
-                                                Diseñador Inteligente con Google Gemini
+                                                Diseñador Inteligente con IA
                                             </h4>
                                             <p className="text-[11px] text-zinc-300">
-                                                La IA analiza el evento de {event.couple_names || event.title} y crea una paleta armónica exclusiva.
+                                                Crea una paleta armónica exclusiva para {event.couple_names || event.title} (Gemini con respaldo automático en OpenAI).
                                             </p>
                                         </div>
                                     </div>
-                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/40">
-                                        Gemini AI
+                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/40 shrink-0">
+                                        Gemini · OpenAI
                                     </span>
                                 </div>
 
@@ -823,7 +869,7 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                                     />
                                     <button
                                         type="button"
-                                        disabled={isGeneratingAiPalette}
+                                        disabled={isGeneratingAiPalette || aiCooldown > 0}
                                         onClick={handleGenerateAiPalette}
                                         className="px-4 py-2.5 bg-gradient-to-r from-pink-500 to-amber-500 hover:opacity-95 text-zinc-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md disabled:opacity-50 transition-all shrink-0 cursor-pointer"
                                     >
@@ -832,7 +878,13 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                                         ) : (
                                             <Sparkles className="w-3.5 h-3.5" />
                                         )}
-                                        <span>{isGeneratingAiPalette ? 'Creando estilo...' : 'Generar con IA'}</span>
+                                        <span>
+                                            {isGeneratingAiPalette
+                                                ? 'Creando estilo...'
+                                                : aiCooldown > 0
+                                                    ? `Esperá ${aiCooldown}s`
+                                                    : 'Generar con IA'}
+                                        </span>
                                     </button>
                                 </div>
 
@@ -1717,20 +1769,51 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                             </div>
 
                             <div>
-                                <div className="flex items-center justify-between mb-1">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                                     <label className="block text-xs font-black text-zinc-300 uppercase tracking-wider">
                                         Mensaje de Bienvenida de los Anfitriones
                                     </label>
-                                    <button
-                                        type="button"
-                                        disabled={isGeneratingAiCopy}
-                                        onClick={() => handleGenerateAiCopy('romantic')}
-                                        className="text-[11px] font-bold text-pink-400 hover:text-pink-300 flex items-center gap-1 disabled:opacity-50 cursor-pointer"
-                                    >
-                                        <Sparkles className="w-3.5 h-3.5" />
-                                        <span>{isGeneratingAiCopy ? 'Redactando con IA...' : 'Redactar con Gemini IA'}</span>
-                                    </button>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[10px] text-zinc-500">Plantillas rápidas:</span>
+                                        {[
+                                            { id: 'romantic', label: 'Romántico' },
+                                            { id: 'formal', label: 'Formal' },
+                                            { id: 'festive', label: 'Fiestero' },
+                                        ].map((tpl) => (
+                                            <button
+                                                key={tpl.id}
+                                                type="button"
+                                                onClick={() => applyQuickCopyTemplate(tpl.id)}
+                                                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-semibold transition-colors cursor-pointer"
+                                                title="Completa bienvenida y nota de vestimenta al instante sin gastar IA"
+                                            >
+                                                {tpl.label}
+                                            </button>
+                                        ))}
+                                        <button
+                                            type="button"
+                                            disabled={isGeneratingAiCopy || aiCooldown > 0}
+                                            onClick={() => handleGenerateAiCopy('romantic')}
+                                            className="px-2.5 py-1 rounded-lg bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/30 text-[11px] font-bold text-pink-300 flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                            title="Redacta textos personalizados con Gemini (y respaldo automático en OpenAI)"
+                                        >
+                                            <Sparkles className="w-3 h-3" />
+                                            <span>
+                                                {isGeneratingAiCopy
+                                                    ? 'Redactando...'
+                                                    : aiCooldown > 0
+                                                        ? `IA (${aiCooldown}s)`
+                                                        : 'Redactar con IA'}
+                                            </span>
+                                        </button>
+                                    </div>
                                 </div>
+                                {aiCopyFeedback && (
+                                    <div className="mb-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-300 flex items-center gap-1.5">
+                                        <Check className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{aiCopyFeedback}</span>
+                                    </div>
+                                )}
                                 <textarea
                                     rows={3}
                                     value={welcomeMessage}

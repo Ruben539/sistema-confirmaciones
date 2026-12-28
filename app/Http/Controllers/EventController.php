@@ -417,21 +417,36 @@ class EventController extends Controller
         $event = Event::findOrFail($id);
         $this->authorizeEvent($event);
         $event->ensureDigitalInvitation();
+
+        $validated = $request->validate([
+            'vibe' => 'nullable|string|max:240',
+            'fresh' => 'nullable|boolean',
+        ]);
+
         $gemini = new \App\Services\GoogleGeminiService();
-        $vibe = $request->input('vibe');
+        $vibe = $validated['vibe'] ?? null;
+        $fresh = (bool) ($validated['fresh'] ?? false);
         $eventType = $event->event_type ?: 'boda';
         $coupleNames = $event->couple_names ?: $event->title;
 
-        $palette = $gemini->generateStylePalette($eventType, $coupleNames, $vibe);
+        $palette = $gemini->generateStylePalette($eventType, $coupleNames, $vibe, $fresh);
         if (!$palette) {
             return response()->json([
-                'message' => 'No se pudo generar la paleta con IA en este momento. Intentá nuevamente.'
-            ], 500);
+                'message' => 'No se pudo generar la paleta con IA en este momento (Gemini ni OpenAI disponibles). Podés elegir un tema predefinido abajo.'
+            ], 503);
         }
 
+        $provider = $gemini->lastProvider();
+        $providerLabel = match ($provider) {
+            'openai' => 'OpenAI (respaldo)',
+            'cache' => 'caché',
+            default => 'Gemini',
+        };
+
         return response()->json([
-            'message' => '¡Paleta generada exitosamente con Gemini!',
-            'palette' => $palette
+            'message' => "¡Paleta generada con {$providerLabel}!",
+            'provider' => $provider,
+            'palette' => $palette,
         ]);
     }
 
@@ -440,21 +455,36 @@ class EventController extends Controller
         $event = Event::findOrFail($id);
         $this->authorizeEvent($event);
         $event->ensureDigitalInvitation();
+
+        $validated = $request->validate([
+            'tone' => 'nullable|string|max:40',
+            'fresh' => 'nullable|boolean',
+        ]);
+
         $gemini = new \App\Services\GoogleGeminiService();
-        $tone = $request->input('tone', 'romantic');
+        $tone = $validated['tone'] ?? 'romantic';
+        $fresh = (bool) ($validated['fresh'] ?? false);
         $eventType = $event->event_type ?: 'boda';
         $coupleNames = $event->couple_names ?: $event->title;
 
-        $copy = $gemini->generateInvitationCopy($eventType, $coupleNames, $tone);
+        $copy = $gemini->generateInvitationCopy($eventType, $coupleNames, $tone, $fresh);
         if (!$copy) {
             return response()->json([
-                'message' => 'No se pudieron generar los textos con IA en este momento.'
-            ], 500);
+                'message' => 'No se pudieron generar los textos con IA en este momento. Podés usar una plantilla rápida o escribirlos manualmente.'
+            ], 503);
         }
 
+        $provider = $gemini->lastProvider();
+        $providerLabel = match ($provider) {
+            'openai' => 'OpenAI (respaldo)',
+            'cache' => 'caché',
+            default => 'Gemini',
+        };
+
         return response()->json([
-            'message' => '¡Textos generados con éxito!',
-            'copy' => $copy
+            'message' => "¡Textos generados con {$providerLabel}!",
+            'provider' => $provider,
+            'copy' => $copy,
         ]);
     }
 

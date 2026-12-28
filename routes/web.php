@@ -189,8 +189,8 @@ Route::prefix('api')->group(function () {
         Route::delete('/events/{id}/background-music', [EventController::class, 'removeBackgroundMusic']);
         Route::post('/events/{id}/styles', [EventController::class, 'saveInvitationStyles']);
         Route::post('/events/{id}/invitation-background', [EventController::class, 'uploadInvitationBackground']);
-        Route::match(['get', 'post'], '/events/{id}/ai-style-palette', [EventController::class, 'generateAiStylePalette'])->middleware('throttle:20,1');
-        Route::match(['get', 'post'], '/events/{id}/ai-invitation-copy', [EventController::class, 'generateAiInvitationCopy'])->middleware('throttle:20,1');
+        Route::match(['get', 'post'], '/events/{id}/ai-style-palette', [EventController::class, 'generateAiStylePalette'])->middleware('throttle:10,1');
+        Route::match(['get', 'post'], '/events/{id}/ai-invitation-copy', [EventController::class, 'generateAiInvitationCopy'])->middleware('throttle:10,1');
         Route::get('/events/{id}/song-suggestions', [EventController::class, 'getSongSuggestions']);
         Route::post('/events/{id}/song-requests', [EventController::class, 'createSongRequest']);
         Route::post('/events/{id}/song-requests/{requestId}/toggle-played', [EventController::class, 'toggleSongRequestPlayed']);
