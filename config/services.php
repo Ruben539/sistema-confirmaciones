@@ -57,6 +57,8 @@ return [
         'model' => env('OPENAI_MODEL', 'gpt-4o-mini'),
         'whisper_model' => env('OPENAI_WHISPER_MODEL', 'whisper-1'),
         'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+        // Help chat of the panel: questions per user and day (each one has a cost)
+        'help_daily_limit' => (int) env('HELP_DAILY_LIMIT', 50),
     ],
 
 ];

@@ -6,6 +6,7 @@ import { canRemind, usesExternalInvitation } from './externalInvitation';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import StatsCards from './components/StatsCards';
+import HelpAssistant from './components/HelpAssistant';
 import GuestList from './components/GuestList';
 import ExcelUploadModal from './components/ExcelUploadModal';
 import AddGuestModal from './components/AddGuestModal';
@@ -604,6 +605,19 @@ function Dashboard({ user, onLogout }) {
         });
     };
 
+    // Screen suggested by the help chat (HelpAssistant::SCREENS): a tab, or a window opened from the menu
+    const handleHelpGo = (id) => {
+        if (id === 'create_event') {
+            setEditingEvent(null);
+            setIsCreateEventModalOpen(true);
+        } else if (id === 'event_settings' || id === 'plan_request') {
+            if (!activeEvent) return showToast('Primero elegí un evento.');
+            (id === 'event_settings' ? setIsSettingsModalOpen : setIsChatbotUpgradeOpen)(true);
+        } else {
+            setActiveTab(id);
+        }
+    };
+
     const handleClearAll = () => {
         if (!activeEvent) return;
         setConfirmModal({
@@ -1112,6 +1126,8 @@ function Dashboard({ user, onLogout }) {
                     )}
                 </main>
             </div>
+
+            <HelpAssistant role={user?.role} screen={activeTab} onGo={handleHelpGo} />
 
             {/* Modals */}
             <ExcelUploadModal

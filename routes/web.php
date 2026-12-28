@@ -85,6 +85,11 @@ Route::prefix('api')->group(function () {
     // auth:sanctum acepta la sesión del panel web y el token Bearer de la app.
     // role.access: usuarios desactivados y límites de la anfitriona (ver EnforceRoleAccess)
     Route::middleware(['auth:sanctum', 'role.access'])->group(function () {
+        // Help chat of the panel (OpenAI: tiene costo) and what it could not answer (admin)
+        Route::post('/help/ask', [\App\Http\Controllers\HelpController::class, 'ask'])->middleware('throttle:10,1');
+        Route::get('/help/questions', [\App\Http\Controllers\HelpController::class, 'questions']);
+        Route::delete('/help/questions/{id}', [\App\Http\Controllers\HelpController::class, 'destroyQuestion']);
+
         // Event & Planner Management
         Route::get('/event', [EventController::class, 'index']);
         Route::post('/events', [EventController::class, 'store']);

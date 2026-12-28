@@ -41,6 +41,8 @@ class EnforceRoleAccess
         'GET api/app-releases',
         'GET api/app-releases/{id}/download',
         'POST api/app-releases/seen',
+        // Help chat: only explains what this role can do
+        'POST api/help/ask',
     ];
 
     public function handle(Request $request, Closure $next): Response
