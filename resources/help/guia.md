@@ -1,11 +1,11 @@
-# Guía del sistema (la lee el asistente de ayuda del panel)
+# Guía del sistema (la lee WeddingBot, el asistente del panel)
 
 Cómo editarla:
 - Cada tema empieza con: ## Título | pantalla | roles
 - pantalla: a dónde lleva el botón «Ir a…» de la respuesta (los códigos están en app/Services/HelpAssistant.php). Un guion (-) = ninguna.
 - roles: quién puede preguntar por ese tema (admin, planner, hostess).
 - Una línea que empieza con [admin] (o [admin,planner]) solo se usa para esos roles.
-- El asistente solo responde lo que está escrito acá: si una pantalla cambia, hay que actualizar su tema.
+- WeddingBot solo responde lo que está escrito acá: si una pantalla cambia, hay que actualizar su tema.
 - No escribir claves, teléfonos ni datos de invitados.
 
 ## Cómo está organizado el panel | - | admin, planner
@@ -161,11 +161,18 @@ Cómo editarla:
 [hostess] - Si no podés registrar un ingreso, revisá que hoy sea el día del evento y que esté elegido el evento correcto en «Info Boda».
 [admin] - Desde esta pantalla el administrador publica una versión nueva: elige el archivo APK, escribe la versión y las novedades.
 
+## Qué se le puede preguntar a WeddingBot | - | admin, planner, hostess
+- Cómo se usa cada pantalla, y datos del evento elegido en «Evento Activo»: cuántos confirmaron, cuántas personas son, restricciones alimentarias, ingresos en la puerta, pulseras, fecha, lugar y plazo para confirmar.
+[admin,planner] - También: invitaciones sin enviar y avance del envío, mesas con lugar y personas sin mesa, mensajes que esperan respuesta, cupo del plan, y canciones y dedicatorias.
+[admin] - Solo el administrador: pedidos de plan y contratos pendientes, y los números de Casita (facturado, cobrado, saldos y próximos eventos).
+- Los datos son del momento en que se pregunta y salen de las mismas cuentas que las pantallas. WeddingBot solo consulta: no cambia ni envía nada.
+- No busca a una persona en particular: para eso está el buscador de la lista de invitados.
+
 ## Planes y cupo de invitados | plan_request | admin, planner
 - El cupo se cuenta por invitaciones registradas, no por personas. Plan Inicial: 100. Medio: 150. Pro: 180. Premium: 300. Personalizado: la cantidad que se defina.
 - «Solicitar Cambio de Plan», abajo en el menú, le manda el pedido al administrador por WhatsApp.
 [admin] - Los pedidos se aprueban o rechazan en Planners & Planes, en la bandeja de aprobaciones. A la planner le llega el aviso por WhatsApp. Ahí también está «Ajustar Plan», para cambiarlo sin que haya un pedido.
-- Este asistente no conoce los precios de los planes.
+- WeddingBot no conoce los precios de los planes.
 
 ## Crear un evento | create_event | admin
 - Botón «Crear Evento», abajo en el menú. Se elige la planner, el tipo, los nombres, la fecha, la ubicación, el plan y el plazo para confirmar.

@@ -1127,7 +1127,7 @@ function Dashboard({ user, onLogout }) {
                 </main>
             </div>
 
-            <HelpAssistant role={user?.role} screen={activeTab} onGo={handleHelpGo} />
+            <HelpAssistant role={user?.role} screen={activeTab} eventId={activeEvent?.id} onGo={handleHelpGo} />
 
             {/* Modals */}
             <ExcelUploadModal

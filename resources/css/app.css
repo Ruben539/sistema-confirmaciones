@@ -241,3 +241,18 @@
     border-color: var(--inv-border) !important;
     color: var(--inv-text) !important;
 }
+
+/* WeddingBot, the little person of the help chat: waves now and then, and blinks */
+@media (prefers-reduced-motion: no-preference) {
+    .wedding-bot-arm { transform-origin: 56px 58px; animation: wedding-bot-wave 6s ease-in-out infinite; }
+    .wedding-bot-eyes { transform-origin: 40px 29px; animation: wedding-bot-blink 4.5s linear infinite; }
+}
+@keyframes wedding-bot-wave {
+    0%, 24%, 100% { transform: rotate(0); }
+    4%, 12%, 20% { transform: rotate(-12deg); }
+    8%, 16% { transform: rotate(10deg); }
+}
+@keyframes wedding-bot-blink {
+    0%, 95%, 100% { transform: scaleY(1); }
+    97.5% { transform: scaleY(.1); }
+}

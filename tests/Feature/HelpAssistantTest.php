@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\CasitaEvent;
+use App\Models\Event;
+use App\Models\Guest;
 use App\Models\HelpQuestion;
 use App\Models\User;
 use App\Services\HelpAssistant;
+use App\Services\HelpData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -115,5 +119,115 @@ class HelpAssistantTest extends TestCase
         $this->postJson('/api/help/ask', ['question' => 'hola'])->assertStatus(503); // a failure doesn't count
         $this->postJson('/api/help/ask', ['question' => 'hola'])->assertOk();
         $this->postJson('/api/help/ask', ['question' => 'hola'])->assertStatus(429);
+    }
+
+    // ───────── Figures ─────────
+
+    private function aiPicks(array $queries, ?string $from = null, ?string $to = null): void
+    {
+        config()->set('services.openai.api_key', 'test');
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['*/chat/completions' => Http::response(['choices' => [['message' => ['content' => json_encode(
+            ['kind' => 'data', 'answer' => 'Son 999', 'screen' => null] + compact('queries', 'from', 'to')
+        )]]]])]);
+    }
+
+    private function eventOf(User $planner): Event
+    {
+        $event = Event::create(['user_id' => $planner->id, 'title' => 'Boda', 'couple_names' => 'Ana y Luis', 'event_type' => 'boda',
+            'event_date' => now()->addDays(30)->toDateString(), 'location' => 'Salón Azul', 'max_guests' => 100, 'plan_type' => 'initial', 'status' => 'active', 'is_enabled' => true]);
+        foreach ([['Marta Gómez', 'confirmed', 3, 'sent'], ['Pedro Ruiz', 'pending', 2, 'not_sent'], ['Sara Paz', 'declined', 1, 'sent']] as $i => [$name, $status, $passes, $sent]) {
+            Guest::create(['event_id' => $event->id, 'name' => $name, 'phone' => "59598111222{$i}", 'passes' => $passes, 'adults' => $passes, 'status' => $status,
+                'confirmed_passes' => $status === 'confirmed' ? $passes : 0, 'confirmed_adults' => $status === 'confirmed' ? $passes : 0,
+                'whatsapp_status' => $sent, 'token' => "tok{$i}", 'dietary_restrictions' => $i === 0 ? 'Celíaco' : null]);
+        }
+        return $event;
+    }
+
+    public function test_figures_are_written_by_the_system_and_match_the_screen(): void
+    {
+        $event = $this->eventOf($this->signIn('planner'));
+        $stats = $this->getJson("/api/events/{$event->id}/guests")->assertOk()->json('stats');
+        $this->aiPicks(['guest_status', 'sending']);
+        $res = $this->postJson('/api/help/ask', ['question' => '¿Cuántos confirmaron?', 'event_id' => $event->id])->assertOk()
+            ->assertJson(['kind' => 'data', 'screen' => ['id' => 'guests']]);
+        $this->assertSame(1, $stats['confirmed_guests']);
+        $this->assertStringContainsString("**Ana y Luis**\nConfirmaron **{$stats['confirmed_guests']} de {$stats['total_guests']}** invitaciones ({$stats['confirmed_passes']} personas)", $res['answer']);
+        $this->assertStringContainsString('**1** invitación sin enviar', $res['answer']);
+        $this->assertStringNotContainsString('999', $res['answer']);
+
+        // Nothing of the event reaches OpenAI
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($r) => !preg_match('/Ana y Luis|Marta|Pedro|Salón Azul|59598111/u', json_encode($r->data(), JSON_UNESCAPED_UNICODE)));
+    }
+
+    public function test_every_query_answers_for_its_roles(): void
+    {
+        $admin = $this->signIn('admin');
+        $planner = User::factory()->create(['role' => 'planner', 'is_active' => true]);
+        $event = $this->eventOf($planner);
+        $empty = Event::create(['user_id' => $planner->id, 'title' => 'Vacío', 'status' => 'active', 'is_enabled' => true]);
+        foreach (array_keys(HelpData::QUERIES) as $key) {
+            foreach ([$event, $empty] as $e) {
+                $this->assertNotSame('', app(HelpData::class)->answer($admin, [$key], $e)['text'], $key);
+            }
+            if (HelpData::QUERIES[$key][3]) {
+                foreach (HelpData::QUERIES[$key][1] as $role) {
+                    $this->assertArrayHasKey(HelpData::QUERIES[$key][3], HelpAssistant::screensFor($role), "{$key} / {$role}");
+                }
+            }
+        }
+        $this->assertStringContainsString('Celíaco: **1**', app(HelpData::class)->answer($admin, ['dietary'], $event)['text']);
+        $this->assertStringContainsString('faltan 30 días', app(HelpData::class)->answer($admin, ['event_info'], $event)['text']);
+        $this->assertStringContainsString('**97** lugares libres', app(HelpData::class)->answer($admin, ['quota'], $event)['text']);
+    }
+
+    public function test_each_one_only_asks_about_its_own_events(): void
+    {
+        $event = $this->eventOf(User::factory()->create(['role' => 'planner', 'is_active' => true]));
+        $other = $this->signIn('planner');
+        $this->aiPicks(['guest_status']);
+        $this->postJson('/api/help/ask', ['question' => 'x', 'event_id' => $event->id])->assertForbidden();
+        Http::assertNothingSent();
+        $this->assertStringContainsString('elegí primero un evento', $this->postJson('/api/help/ask', ['question' => 'x'])->assertOk()['answer']);
+        $this->assertStringNotContainsString('Ana y Luis', app(HelpData::class)->answer($other, ['my_events'], $event)['text']);
+
+        $hostess = $this->signIn('hostess');
+        $this->postJson('/api/help/ask', ['question' => 'x', 'event_id' => $event->id])->assertForbidden();
+        $hostess->hostessEvents()->attach($event->id);
+        $this->postJson('/api/help/ask', ['question' => 'x', 'event_id' => $event->id])->assertOk()->assertJson(['kind' => 'data']);
+        $this->aiPicks(['messages', 'quota']);
+        $this->postJson('/api/help/ask', ['question' => 'x', 'event_id' => $event->id])->assertOk()->assertJson(['kind' => 'needs_data']);
+    }
+
+    public function test_casita_is_only_for_the_admin(): void
+    {
+        foreach ([['Carla Díaz', '2026-05-10', 1000000, 400000], ['Otro Cliente', '2026-06-10', 500000, 500000]] as [$client, $date, $total, $paid]) {
+            $e = CasitaEvent::create(['client_name' => $client, 'event_date' => $date, 'menu' => 'Menú 1']);
+            $e->items()->create(['description' => 'Menú 1', 'unit_price' => $total, 'quantity' => 1, 'total' => $total]);
+            $e->payments()->create(['paid_on' => $date, 'kind' => 'pago', 'amount' => $paid]);
+        }
+        $this->travelTo('2026-07-01 12:00');
+        foreach (['planner', 'hostess'] as $role) {
+            $this->signIn($role);
+            $this->aiPicks(['casita_summary', 'casita_income', 'casita_events', 'casita_debts', 'pending_admin']);
+            $res = $this->postJson('/api/help/ask', ['question' => 'x'])->assertOk()->assertJson(['kind' => 'needs_data', 'screen' => null]);
+            $this->assertStringNotContainsString('₲', $res['answer']);
+            Http::assertSent(fn ($r) => !str_contains(json_encode($r->data()), 'casita_'));
+        }
+        $this->signIn('admin');
+        $this->aiPicks(['casita_summary', 'casita_income', 'casita_debts'], '2026-05-01', '2026-05-31');
+        $res = $this->postJson('/api/help/ask', ['question' => '¿Cuánto se facturó en mayo?'])->assertOk()->assertJson(['kind' => 'data', 'screen' => ['id' => 'casita_dashboard']]);
+        $this->assertStringContainsString('del 01/05/2026 al 31/05/2026 (por fecha del evento): **1** evento.', $res['answer']);
+        $this->assertStringContainsString('Facturado: **₲ 1.000.000**', $res['answer']);
+        $this->assertStringContainsString('entraron **₲ 400.000**', $res['answer']);
+        $this->assertStringContainsString("- 10/05/2026 · Carla Díaz · ₲ 600.000", $res['answer']);
+        $this->assertStringNotContainsString('Otro Cliente', $res['answer']);
+
+        // A made-up or reversed period doesn't break it
+        $this->aiPicks(['casita_events'], '2026-06-30', '2026-05-01');
+        $this->assertStringContainsString('**2** eventos', $this->postJson('/api/help/ask', ['question' => 'x'])->assertOk()['answer']);
+        $this->aiPicks(['casita_events'], 'mayo', '2026-13-40');
+        $this->assertStringContainsString('próximos: **0** eventos', $this->postJson('/api/help/ask', ['question' => 'x'])->assertOk()['answer']);
     }
 }
