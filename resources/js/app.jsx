@@ -1,5 +1,5 @@
 import './bootstrap';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apiFetch } from './api';
 import { canRemind, usesExternalInvitation } from './externalInvitation';
@@ -254,6 +254,10 @@ function Dashboard({ user, onLogout }) {
             setLoading(false);
         }
     };
+
+    // The event on screen now, for what ends after a while
+    const activeEventIdRef = useRef(null);
+    activeEventIdRef.current = activeEvent?.id ?? null;
 
     const loadGuests = async (eventId) => {
         try {
@@ -561,6 +565,41 @@ function Dashboard({ user, onLogout }) {
                 } catch (err) {
                     console.error(err);
                 }
+            }
+        });
+    };
+
+    // Several at once, with a single confirmation. onDone gets the ones that could not be deleted
+    const handleDeleteGuests = (list, note, onDone) => {
+        const eventId = activeEvent?.id;
+        if (!eventId || list.length === 0) return;
+        const names = list.slice(0, 5).map((g) => g.name).join(', ') + (list.length > 5 ? ` y ${list.length - 5} más` : '');
+        setConfirmModal({
+            isOpen: true,
+            title: list.length === 1 ? 'Eliminar Invitado' : `Eliminar ${list.length} Invitados`,
+            message: `${names}.${note ? ` ${note}` : ''} Esta acción no se puede deshacer.`,
+            confirmText: 'Sí, eliminar',
+            variant: 'danger',
+            onConfirm: async () => {
+                const failed = [];
+                for (const [i, guest] of list.entries()) {
+                    setConfirmModal((prev) => ({ ...prev, loading: true, message: `Eliminando ${i + 1} de ${list.length}…` }));
+                    try {
+                        const { ok, status } = await apiFetch(`/api/guests/${guest.id}`, { method: 'DELETE' });
+                        if (!ok && status !== 404) failed.push(guest.id); // 404: somebody else already deleted it
+                    } catch (err) {
+                        failed.push(guest.id);
+                    }
+                }
+                setConfirmModal((prev) => ({ ...prev, isOpen: false, loading: false }));
+                if (activeEventIdRef.current === eventId) {
+                    onDone?.(failed);
+                    loadGuests(eventId);
+                }
+                const deleted = list.length - failed.length;
+                showToast(failed.length > 0
+                    ? `Se eliminaron ${deleted} de ${list.length}. Los que faltan siguen seleccionados: probá de nuevo.`
+                    : deleted === 1 ? 'Invitado eliminado.' : `${deleted} invitados eliminados.`);
             }
         });
     };
@@ -921,6 +960,7 @@ function Dashboard({ user, onLogout }) {
                                     onEditGuest={(guest) => { setEditingGuest(guest); setIsAddModalOpen(true); }}
                                     onUpdateGuest={handleUpdateGuest}
                                     onDeleteGuest={handleDeleteGuest}
+                                    onDeleteGuests={handleDeleteGuests}
                                     onClearAll={handleClearAll}
                                     onMarkSent={handleMarkSent}
                                     onResendQr={handleResendQr}
@@ -1054,6 +1094,7 @@ function Dashboard({ user, onLogout }) {
                                         onEditGuest={(guest) => { setEditingGuest(guest); setIsAddModalOpen(true); }}
                                         onUpdateGuest={handleUpdateGuest}
                                         onDeleteGuest={handleDeleteGuest}
+                                    onDeleteGuests={handleDeleteGuests}
                                         onClearAll={handleClearAll}
                                         onMarkSent={handleMarkSent}
                                         onResendQr={handleResendQr}
@@ -1159,6 +1200,7 @@ function Dashboard({ user, onLogout }) {
                 message={confirmModal.message}
                 confirmText={confirmModal.confirmText}
                 variant={confirmModal.variant}
+                loading={Boolean(confirmModal.loading)}
             />
 
             <PlanUpgradeChatbotModal

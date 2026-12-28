@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { canRemind, usesExternalInvitation } from '../externalInvitation';
+import { NO_FILTERS, CATEGORIES, DETAILS, applyFilters, countValue, tablesOf, withoutFilter } from '../guestFilters';
 import {
     Search, Plus, Upload, Send, Trash2, Copy, Check, Pencil, CheckCircle2,
     Clock, Utensils, ChevronLeft, ChevronRight, ArrowUpDown, Filter, Users,
@@ -14,6 +15,58 @@ const STATUS_SELECT_STYLES = {
     declined: 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/60',
 };
 
+const STATUS_TABS = [
+    ['all', 'Todos', 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015]'],
+    ['confirmed', 'Confirmados', 'bg-emerald-600 text-white'],
+    ['attended', 'Ingresaron', 'bg-teal-600 text-white'],
+    ['pending', 'Pendientes', 'bg-amber-500 text-white'],
+    ['declined', 'Rechazados', 'bg-rose-600 text-white'],
+];
+
+const WHATSAPP_TABS = [
+    ['all', 'Todas', 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015]'],
+    ['not_sent', 'Sin enviar', 'bg-violet-600 text-white'],
+    ['sent', 'Enviadas', 'bg-emerald-600 text-white'],
+];
+
+function FilterTabs({ label, tabs, value, count, onChange }) {
+    return (
+        <div role="group" aria-label={label} className="inline-flex items-center gap-1 p-1 rounded-2xl bg-stone-100/80 dark:bg-zinc-900/80 border border-stone-200/70 dark:border-zinc-800 overflow-x-auto max-w-full">
+            <span className="pl-2.5 pr-1 text-[11px] font-semibold text-stone-500 dark:text-zinc-400 whitespace-nowrap">{label}</span>
+            {tabs.map(([key, text, activeClass]) => (
+                <button
+                    key={key}
+                    type="button"
+                    aria-pressed={value === key}
+                    onClick={() => onChange(key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                        value === key ? `${activeClass} shadow-sm` : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                    }`}
+                >
+                    {text} <span className="opacity-80 ml-0.5">({count(key)})</span>
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function FilterSelect({ label, value, onChange, children }) {
+    return (
+        <select
+            aria-label={label}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className={`max-w-[210px] border rounded-xl px-2.5 py-1.5 text-xs font-medium outline-none focus:ring-2 focus:ring-rose-500/20 ${
+                value === 'all'
+                    ? 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-700/80 text-stone-700 dark:text-zinc-300'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+            }`}
+        >
+            {children}
+        </select>
+    );
+}
+
 export default function GuestList({
     guests,
     onOpenAddModal,
@@ -22,6 +75,7 @@ export default function GuestList({
     onEditGuest,
     onUpdateGuest,
     onDeleteGuest,
+    onDeleteGuests,
     onClearAll,
     onMarkSent,
     onResendQr,
@@ -36,10 +90,7 @@ export default function GuestList({
     readOnly = false,
     eventTitle = ''
 }) {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'confirmed', 'pending', 'declined'
-    const [tableFilter, setTableFilter] = useState('all'); // 'all', 'assigned', 'unassigned'
-    const [categoryFilter, setCategoryFilter] = useState('all'); // 'all', 'adults', 'youth', 'children'
+    const [filters, setFilters] = useState(NO_FILTERS);
     const [copiedToken, setCopiedToken] = useState(null);
 
     // Sorting State
@@ -47,42 +98,31 @@ export default function GuestList({
     const [sortDirection, setSortDirection] = useState('asc');
 
     // Pagination State
-    const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(25); // 10, 25, 50, 100, 350
+    const [page, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25); // 10, 25, 50, 100, Infinity (all)
 
     // Selection State
     const [selectedGuestIds, setSelectedGuestIds] = useState([]);
 
-    // Filter logic
-    const filteredGuests = useMemo(() => {
-        const term = searchTerm.toLowerCase();
-        return guests.filter(guest => {
-            const matchesSearch =
-                guest.name.toLowerCase().includes(term) ||
-                guest.phone.includes(searchTerm) ||
-                (guest.document_number && guest.document_number.toLowerCase().includes(term)) ||
-                (guest.table_number && guest.table_number.toLowerCase().includes(term)) ||
-                (guest.notes && guest.notes.toLowerCase().includes(term)) ||
-                (guest.companions && guest.companions.toLowerCase().includes(term)) ||
-                (Array.isArray(guest.members) && guest.members.some(m =>
-                    (m.name && m.name.toLowerCase().includes(term)) ||
-                    (m.document_number && m.document_number.toLowerCase().includes(term))
-                ));
+    const setFilter = (key, value) => {
+        setFilters((prev) => ({ ...prev, [key]: value }));
+        setCurrentPage(1);
+    };
+    const clearFilters = () => { setFilters(NO_FILTERS); setCurrentPage(1); };
+    const hasFilters = Object.keys(NO_FILTERS).some((key) => filters[key].trim() !== NO_FILTERS[key]);
 
-            if (!matchesSearch) return false;
+    // Another event: its guests and tables are others
+    useEffect(() => {
+        clearFilters();
+        setSelectedGuestIds([]);
+    }, [event?.id]);
 
-            if (statusFilter !== 'all' && guest.status !== statusFilter) return false;
-
-            if (tableFilter === 'assigned' && !guest.table_number) return false;
-            if (tableFilter === 'unassigned' && guest.table_number) return false;
-
-            if (categoryFilter === 'adults' && (guest.adults || 0) === 0) return false;
-            if (categoryFilter === 'youth' && (guest.youth || 0) === 0) return false;
-            if (categoryFilter === 'children' && (guest.children || 0) === 0) return false;
-
-            return true;
-        });
-    }, [guests, searchTerm, statusFilter, tableFilter, categoryFilter]);
+    const filteredGuests = useMemo(() => applyFilters(guests, filters), [guests, filters]);
+    const tables = useMemo(() => tablesOf(guests), [guests]);
+    const countRows = useMemo(() => Object.fromEntries(
+        ['status', 'whatsapp', 'category', 'table', 'detail'].map((key) => [key, withoutFilter(guests, filters, key)])
+    ), [guests, filters]);
+    const countFor = (key) => (value) => countValue(countRows[key], key, value);
 
     // Sorting logic
     const sortedGuests = useMemo(() => {
@@ -121,7 +161,10 @@ export default function GuestList({
 
     // Pagination logic
     const totalPages = Math.ceil(sortedGuests.length / pageSize) || 1;
+    // The list may get shorter by itself ("Sin enviar" while the invitations go out)
+    const currentPage = Math.min(page, totalPages);
     const paginatedGuests = useMemo(() => {
+        if (pageSize === Infinity) return sortedGuests;
         const start = (currentPage - 1) * pageSize;
         return sortedGuests.slice(start, start + pageSize);
     }, [sortedGuests, currentPage, pageSize]);
@@ -229,17 +272,19 @@ export default function GuestList({
     };
 
     const handleBulkDelete = () => {
-        if (window.confirm(`¿Estás seguro de eliminar ${selectedGuestIds.length} invitados seleccionados?`)) {
-            selectedGuestIds.forEach(id => onDeleteGuest(id));
-            setSelectedGuestIds([]);
-        }
+        onDeleteGuests(
+            guests.filter((g) => selectedGuestIds.includes(g.id)),
+            hiddenSelectedCount > 0 ? `Ojo: ${hiddenSelectedCount} no se ${hiddenSelectedCount === 1 ? 've' : 'ven'} con el filtro actual.` : '',
+            setSelectedGuestIds
+        );
     };
 
     const pendingCorrectionsCount = guests.filter((g) => g.pending_correction_from != null && g.status !== 'declined').length;
     const pendingRemindersCount = guests.filter((g) => canRemind(event, g)).length;
-    const confirmedCount = guests.filter(g => g.status === 'confirmed').length;
-    const pendingCount = guests.filter(g => g.status === 'pending').length;
-    const declinedCount = guests.filter(g => g.status === 'declined').length;
+    const hiddenSelectedCount = selectedGuestIds.filter((id) => !filteredGuests.some((g) => g.id === id)).length;
+    const hiddenSelectedText = hiddenSelectedCount > 0 ? ` (${hiddenSelectedCount} fuera del filtro actual)` : '';
+    // "Ingresaron" only matters once somebody came in
+    const statusTabs = STATUS_TABS.filter(([key]) => key !== 'attended' || filters.status === 'attended' || guests.some((g) => g.status === 'attended'));
 
     const sortHeaderClass = (field) =>
         `p-3.5 cursor-pointer select-none transition-colors ${
@@ -257,18 +302,15 @@ export default function GuestList({
                     <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                     <input
                         type="text"
-                        value={searchTerm}
-                        onChange={(e) => {
-                            setSearchTerm(e.target.value);
-                            setCurrentPage(1);
-                        }}
+                        value={filters.search}
+                        onChange={(e) => setFilter('search', e.target.value)}
                         placeholder="Buscar por nombre, cédula, teléfono, mesa o notas..."
                         className="w-full text-xs rounded-2xl border border-stone-200/90 dark:border-zinc-700/80 bg-stone-50/80 dark:bg-zinc-900/70 text-stone-900 dark:text-white placeholder:text-stone-400 pl-10 pr-9 py-2.5 font-medium outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400 dark:focus:border-rose-500/60 transition-all"
                     />
-                    {searchTerm && (
+                    {filters.search && (
                         <button
                             type="button"
-                            onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                            onClick={() => setFilter('search', '')}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 cursor-pointer"
                             title="Limpiar búsqueda"
                         >
@@ -372,85 +414,47 @@ export default function GuestList({
                 </div>
             </div>
 
-            {/* Filter Tabs & Options */}
-            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3.5 pb-4 border-b border-stone-100 dark:border-zinc-800/80">
-                <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-stone-100/80 dark:bg-zinc-900/80 border border-stone-200/70 dark:border-zinc-800 overflow-x-auto max-w-full">
-                    <button
-                        type="button"
-                        onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                            statusFilter === 'all'
-                                ? 'bg-[#2B1820] text-amber-100 dark:bg-amber-200 dark:text-[#1B1015] shadow-sm'
-                                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
-                        }`}
-                    >
-                        Todos <span className="opacity-75 ml-0.5">({guests.length})</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => { setStatusFilter('confirmed'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                            statusFilter === 'confirmed'
-                                ? 'bg-emerald-600 text-white shadow-sm'
-                                : 'text-stone-600 dark:text-zinc-400 hover:text-emerald-700 dark:hover:text-emerald-300'
-                        }`}
-                    >
-                        Confirmados <span className="opacity-80 ml-0.5">({confirmedCount})</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => { setStatusFilter('pending'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                            statusFilter === 'pending'
-                                ? 'bg-amber-500 text-white shadow-sm'
-                                : 'text-stone-600 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-300'
-                        }`}
-                    >
-                        Pendientes <span className="opacity-80 ml-0.5">({pendingCount})</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => { setStatusFilter('declined'); setCurrentPage(1); }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                            statusFilter === 'declined'
-                                ? 'bg-rose-600 text-white shadow-sm'
-                                : 'text-stone-600 dark:text-zinc-400 hover:text-rose-700 dark:hover:text-rose-300'
-                        }`}
-                    >
-                        Rechazados <span className="opacity-80 ml-0.5">({declinedCount})</span>
-                    </button>
+            {/* Filters: every count is what would be listed keeping the other filters */}
+            <div className="space-y-3 pb-4 border-b border-stone-100 dark:border-zinc-800/80">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <FilterTabs label="Asistencia" tabs={statusTabs} value={filters.status} count={countFor('status')} onChange={(v) => setFilter('status', v)} />
+                    <FilterTabs label="Invitación" tabs={WHATSAPP_TABS} value={filters.whatsapp} count={countFor('whatsapp')} onChange={(v) => setFilter('whatsapp', v)} />
                 </div>
 
-                {/* Secondary Filters & Page Size */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0 self-end lg:self-auto">
-                    {/* Filter by Category */}
-                    <div className="flex items-center gap-1.5 text-xs text-stone-500">
-                        <Filter className="w-3.5 h-3.5 text-stone-400" />
-                        <select
-                            value={categoryFilter}
-                            onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
-                            className="bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-zinc-300 outline-none focus:ring-2 focus:ring-rose-500/20"
-                        >
-                            <option value="all">Todas las categorías</option>
-                            <option value="adults">Solo Adultos</option>
-                            <option value="youth">Solo Jóvenes</option>
-                            <option value="children">Solo Niños</option>
-                        </select>
-                    </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Filter className="w-3.5 h-3.5 text-stone-400" />
+                    <FilterSelect label="Filtrar por categoría" value={filters.category} onChange={(v) => setFilter('category', v)}>
+                        <option value="all">Todas las categorías</option>
+                        {CATEGORIES.map(([key, text]) => <option key={key} value={key}>{text} ({countFor('category')(key)})</option>)}
+                    </FilterSelect>
 
-                    {/* Filter by Mesa */}
-                    <select
-                        value={tableFilter}
-                        onChange={(e) => { setTableFilter(e.target.value); setCurrentPage(1); }}
-                        className="bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-zinc-300 outline-none focus:ring-2 focus:ring-rose-500/20"
-                    >
+                    <FilterSelect label="Filtrar por mesa" value={filters.table} onChange={(v) => setFilter('table', v)}>
                         <option value="all">Todas las mesas</option>
-                        <option value="assigned">Con mesa asignada</option>
-                        <option value="unassigned">Sin mesa</option>
-                    </select>
+                        <option value="unassigned">Sin mesa ({countFor('table')('unassigned')})</option>
+                        <option value="assigned">Con mesa asignada ({countFor('table')('assigned')})</option>
+                        {/* The chosen table stays as an option even if its last guest was moved */}
+                        {(filters.table.startsWith('table:') && !tables.includes(filters.table.slice(6)) ? [...tables, filters.table.slice(6)] : tables).map((name) => (
+                            <option key={name} value={`table:${name}`}>{/^\d+$/.test(name) ? `Mesa ${name}` : name} ({countFor('table')(`table:${name}`)})</option>
+                        ))}
+                    </FilterSelect>
+
+                    <FilterSelect label="Filtrar por datos" value={filters.detail} onChange={(v) => setFilter('detail', v)}>
+                        <option value="all">Todos los datos</option>
+                        {DETAILS.map(([key, text]) => <option key={key} value={key}>{text} ({countFor('detail')(key)})</option>)}
+                    </FilterSelect>
+
+                    {hasFilters && (
+                        <button
+                            type="button"
+                            onClick={clearFilters}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                        >
+                            <X className="w-3.5 h-3.5" /> Limpiar filtros
+                        </button>
+                    )}
 
                     {/* Page Size Selector */}
-                    <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400 pl-1">
+                    <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400 pl-1 sm:ml-auto">
                         <span>Mostrar:</span>
                         <select
                             value={pageSize}
@@ -461,7 +465,7 @@ export default function GuestList({
                             <option value={25}>25</option>
                             <option value={50}>50</option>
                             <option value={100}>100</option>
-                            <option value={350}>Todos</option>
+                            <option value={Infinity}>Todos</option>
                         </select>
                     </div>
                 </div>
@@ -474,7 +478,7 @@ export default function GuestList({
                         <span className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                             <Users className="w-4 h-4" />
                         </span>
-                        {selectedGuestIds.length} {selectedGuestIds.length === 1 ? 'invitado seleccionado' : 'invitados seleccionados'}
+                        {selectedGuestIds.length} {selectedGuestIds.length === 1 ? 'invitado seleccionado' : 'invitados seleccionados'}{hiddenSelectedText}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
                         {onMergeGuests && selectedGuestIds.length >= 2 && (
@@ -526,7 +530,7 @@ export default function GuestList({
                 <div>
                     Mostrando{' '}
                     <strong className="text-stone-800 dark:text-zinc-200">
-                        {filteredGuests.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}
+                        {filteredGuests.length === 0 ? 0 : pageSize === Infinity ? 1 : (currentPage - 1) * pageSize + 1}
                     </strong>
                     {' – '}
                     <strong className="text-stone-800 dark:text-zinc-200">
@@ -731,6 +735,8 @@ export default function GuestList({
                                                     onChange={(e) => onUpdateGuest(guest.id, { status: e.target.value })}
                                                     className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer outline-none focus:ring-2 focus:ring-rose-500/20 transition-colors ${statusClass}`}
                                                 >
+                                                    {/* Checking in is done at the door: here it is only shown, and can be undone */}
+                                                    {guest.status === 'attended' && <option value="attended">🟢 Ingresó</option>}
                                                     <option value="pending">⏳ Pendiente</option>
                                                     <option value="confirmed">✅ Confirmado</option>
                                                     <option value="declined">❌ Rechazado</option>
@@ -907,7 +913,7 @@ export default function GuestList({
                     <div className="flex items-center gap-1.5">
                         <button
                             type="button"
-                            onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                            onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
                             disabled={currentPage === 1}
                             className="p-2 rounded-xl border border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
@@ -933,7 +939,7 @@ export default function GuestList({
 
                         <button
                             type="button"
-                            onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                            onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
                             disabled={currentPage === totalPages}
                             className="p-2 rounded-xl border border-stone-200 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >

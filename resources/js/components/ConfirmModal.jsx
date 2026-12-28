@@ -71,6 +71,7 @@ export default function ConfirmModal({
 
                     <button
                         onClick={onClose}
+                        disabled={loading}
                         className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                     >
                         <X className="w-5 h-5" />
