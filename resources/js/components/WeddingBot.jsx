@@ -2,59 +2,76 @@ import React from 'react';
 
 export const BOT_NAME = 'WeddingBot';
 
-/** The little person of the help chat: whole body, waving, or only the face (`face`). Decorative: name it outside. */
-export default function WeddingBot({ face = false, className = '' }) {
+const FRAMES = {
+    idle: '/images/wedding-bot/idle.jpg',
+    wave: '/images/wedding-bot/wave.jpg',
+    blink: '/images/wedding-bot/blink.jpg',
+};
+
+/**
+ * 3D WeddingBot avatar for the help chat:
+ * - Full floating mode (`face = false`): gentle float, subtle greeting tilt, golden halo,
+ *   plus frame-by-frame hand waving and blinking.
+ * - Compact avatar (`face = true`): cropped smoothly on her smiling face (blinks in header;
+ *   pass `animate={false}` for static message bubbles).
+ */
+export default function WeddingBot({ face = false, animate = true, className = '' }) {
+    const imgBase = face
+        ? 'absolute inset-0 w-full h-full object-cover object-[50%_24%] scale-[1.45] select-none pointer-events-none'
+        : 'absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none';
+
     return (
-        <svg viewBox={face ? '17 3 46 46' : '0 0 84 124'} className={className} aria-hidden="true" focusable="false">
+        <span
+            aria-hidden="true"
+            className={`relative inline-block shrink-0 ${!face && animate ? 'wedding-bot-float' : ''} ${className}`}
+        >
+            {/* Soft golden ambient glow behind the floating avatar */}
             {!face && (
-                <>
-                    <ellipse cx="40" cy="119" rx="22" ry="3.5" fill="#000" opacity=".18" />
-                    {/* Legs and shoes */}
-                    <path d="M33 86v27M47 86v27" stroke="#3C222D" strokeWidth="10" strokeLinecap="round" />
-                    <path d="M25 118c0-5 4-7 8-7s5 3 5 7zM42 118c0-4 1-7 5-7s8 2 8 7z" fill="#1C0F15" />
-                    {/* Waving arm, behind the jacket */}
-                    <g className="wedding-bot-arm">
-                        <path d="M56 58 70 40" stroke="#9F1D42" strokeWidth="9" strokeLinecap="round" />
-                        <path d="M69.5 40.5 71 38.5" stroke="#FFF" strokeWidth="9" strokeLinecap="round" />
-                        <circle cx="73" cy="33" r="5.5" fill="#F2BE98" />
-                        <path d="M70 30l-2-5M73.5 28.5V22.5M77 30l2.5-4.5" stroke="#F2BE98" strokeWidth="3" strokeLinecap="round" />
-                    </g>
-                </>
+                <span
+                    className={`pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-tr from-rose-500/45 via-amber-300/45 to-rose-400/40 blur-md ${animate ? 'wedding-bot-halo' : 'opacity-40'}`}
+                />
             )}
-            {/* Neck, jacket, shirt and bow tie */}
-            <path d="M35 42h10v10H35z" fill="#E3A77F" />
-            <path d="M22 60c0-8 6-11 13-12h10c7 1 13 4 13 12v28c0 3-2 4-4 4H26c-2 0-4-1-4-4z" fill="#BE1F4B" />
-            <path d="M33 48h14l-7 22z" fill="#FFF" />
-            <path d="M33 48l7 22-10-10zM47 48l-7 22 10-10z" fill="#9F1D42" />
-            <path d="M40 51.5l-6-3v6zM40 51.5l6-3v6z" fill="#F5C451" />
+
+            <span
+                className={`relative block w-full h-full rounded-full overflow-hidden ${
+                    face
+                        ? 'ring-2 ring-amber-200/45 bg-[#2B1820]'
+                        : `ring-[2.5px] ring-amber-200/80 dark:ring-amber-300/70 shadow-[0_10px_28px_rgba(43,24,32,0.45)] bg-[#2B1820] ${animate ? 'wedding-bot-tilt' : ''}`
+                }`}
+            >
+                {/* Base idle frame */}
+                <img src={FRAMES.idle} alt="" decoding="async" draggable={false} className={imgBase} />
+
+                {/* Hand-wave frame (full avatar only) */}
+                {!face && animate && (
+                    <img
+                        src={FRAMES.wave}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                        className={`${imgBase} opacity-0 wedding-bot-wave-frame`}
+                    />
+                )}
+
+                {/* Eye-blink frame */}
+                {animate && (
+                    <img
+                        src={FRAMES.blink}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                        className={`${imgBase} opacity-0 wedding-bot-blink-frame`}
+                    />
+                )}
+            </span>
+
+            {/* Online/ready indicator dot on the floating avatar */}
             {!face && (
-                <>
-                    <circle cx="40" cy="76" r="1.5" fill="#F5C451" />
-                    <circle cx="40" cy="83" r="1.5" fill="#F5C451" />
-                    {/* Arm with the guest list */}
-                    <path d="M25 60 18 76l9 4" stroke="#9F1D42" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                    <rect x="20" y="66" width="16" height="21" rx="2" fill="#F5C451" />
-                    <rect x="22" y="69" width="12" height="16" rx="1" fill="#FFF" />
-                    <path d="M24 73l1.5 1.5 2.5-3M24 79.5l1.5 1.5 2.5-3M30 73.5h2.5M30 80h2.5" stroke="#BE1F4B" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                    <circle cx="28" cy="87" r="4" fill="#F2BE98" />
-                </>
+                <span className="pointer-events-none absolute top-0.5 right-0.5 flex h-3.5 w-3.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 ring-2 ring-white dark:ring-[#141012]" />
+                </span>
             )}
-            {/* Head */}
-            <circle cx="24" cy="29" r="3.5" fill="#F2BE98" />
-            <circle cx="56" cy="29" r="3.5" fill="#F2BE98" />
-            <circle cx="40" cy="28" r="16" fill="#F2BE98" />
-            <path d="M23.5 27C22 13 31 6 41 6c11 0 17 8 15.5 21-2-5-5-8-8-9-6 4-15 4-20 2-2 1-4 4-5 7z" fill="#6B3A24" />
-            <g className="wedding-bot-eyes" fill="#2B1820">
-                <circle cx="34" cy="29" r="2.2" />
-                <circle cx="46" cy="29" r="2.2" />
-            </g>
-            <circle cx="30" cy="34.5" r="2.5" fill="#E8879A" opacity=".55" />
-            <circle cx="50" cy="34.5" r="2.5" fill="#E8879A" opacity=".55" />
-            <path d="M34.5 35.5c2.5 4 8.5 4 11 0z" fill="#FFF" stroke="#8A2C3F" strokeWidth="1.3" strokeLinejoin="round" />
-            {/* Headset */}
-            <path d="M23 27C22 -2 58 -2 57 27" stroke="#F5C451" strokeWidth="2.5" fill="none" />
-            <rect x="20.5" y="25" width="5" height="9" rx="2.5" fill="#F5C451" />
-            <rect x="54.5" y="25" width="5" height="9" rx="2.5" fill="#F5C451" />
-        </svg>
+        </span>
     );
 }

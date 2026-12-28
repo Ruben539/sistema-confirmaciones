@@ -135,10 +135,12 @@ export default function HelpAssistant({ role, screen, eventId = null, onGo }) {
                 onClick={() => setOpen(true)}
                 title={`Preguntale a ${BOT_NAME}`}
                 aria-label={`Preguntale a ${BOT_NAME}`}
-                className={`fixed ${corner} right-5 z-40 flex flex-col items-center rounded-2xl transition-transform hover:-translate-y-1 cursor-pointer print:hidden`}
+                className={`group fixed ${corner} right-5 z-40 flex flex-col items-center rounded-2xl transition-transform duration-300 hover:-translate-y-1 hover:scale-105 cursor-pointer print:hidden`}
             >
-                <WeddingBot className="h-24 w-auto drop-shadow-[0_3px_6px_rgba(0,0,0,0.35)]" />
-                <span className="-mt-1.5 px-2.5 py-1 rounded-full bg-[#2B1820] text-amber-100 text-[11px] font-bold border border-amber-200/25 shadow-lg">{BOT_NAME}</span>
+                <WeddingBot className="w-20 h-20 sm:w-[88px] sm:h-[88px]" />
+                <span className="-mt-2 relative z-10 px-3 py-1 rounded-full bg-gradient-to-r from-[#2B1820] via-[#3E1F2C] to-[#2B1820] text-amber-100 text-[11px] font-bold border border-amber-200/35 shadow-lg tracking-wide">
+                    {BOT_NAME}
+                </span>
             </button>
         );
     }
@@ -151,8 +153,8 @@ export default function HelpAssistant({ role, screen, eventId = null, onGo }) {
             onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
             className="fixed bottom-6 right-6 z-40 w-[380px] max-w-[calc(100vw-2rem)] h-[560px] max-h-[calc(100vh-3rem)] flex flex-col rounded-3xl overflow-hidden bg-[#FFFDFB] dark:bg-[#141012] border border-stone-200 dark:border-zinc-800 shadow-2xl font-sans print:hidden"
         >
-            <header className="flex items-center gap-2 px-4 py-3 bg-[#2B1820] text-white">
-                <WeddingBot face className="w-10 h-10 shrink-0 rounded-full bg-amber-100" />
+            <header className="flex items-center gap-2.5 px-4 py-3 bg-[#2B1820] text-white">
+                <WeddingBot face className="w-10 h-10" />
                 <div className="flex-1 min-w-0">
                     <h2 className="text-sm font-bold leading-tight">{showPending ? 'Preguntas sin respuesta' : BOT_NAME}</h2>
                     <p className="text-[11px] text-amber-100/70">{showPending ? 'Para completar la guía' : 'Tu asistente en el sistema'}</p>
@@ -184,7 +186,7 @@ export default function HelpAssistant({ role, screen, eventId = null, onGo }) {
                         )}
                         {messages.map((m, i) => (
                             <div key={i} className={`flex gap-2 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                                {m.role !== 'user' && <WeddingBot face className="w-7 h-7 mt-1 shrink-0 rounded-full bg-amber-100" />}
+                                {m.role !== 'user' && <WeddingBot face animate={false} className="w-7 h-7 mt-1" />}
                                 <div className={`max-w-[84%] px-3.5 py-2.5 rounded-2xl break-words ${m.role === 'user'
                                     ? 'bg-[#2B1820] text-amber-50'
                                     : m.error ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200' : 'bg-stone-100 dark:bg-zinc-800/80 text-stone-800 dark:text-zinc-100'}`}

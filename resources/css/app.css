@@ -242,17 +242,32 @@
     color: var(--inv-text) !important;
 }
 
-/* WeddingBot, the little person of the help chat: waves now and then, and blinks */
+/* WeddingBot 3D avatar: gentle float + wave tilt + frame-by-frame wave and blink */
 @media (prefers-reduced-motion: no-preference) {
-    .wedding-bot-arm { transform-origin: 56px 58px; animation: wedding-bot-wave 6s ease-in-out infinite; }
-    .wedding-bot-eyes { transform-origin: 40px 29px; animation: wedding-bot-blink 4.5s linear infinite; }
+    .wedding-bot-float { animation: wedding-bot-float 3.8s ease-in-out infinite; }
+    .wedding-bot-tilt { transform-origin: 50% 85%; animation: wedding-bot-tilt 6.5s ease-in-out infinite; }
+    .wedding-bot-wave-frame { animation: wedding-bot-wave-frame 6.5s steps(1, end) infinite; }
+    .wedding-bot-blink-frame { animation: wedding-bot-blink-frame 4.8s steps(1, end) infinite; }
+    .wedding-bot-halo { animation: wedding-bot-halo 3.8s ease-in-out infinite; }
 }
-@keyframes wedding-bot-wave {
-    0%, 24%, 100% { transform: rotate(0); }
-    4%, 12%, 20% { transform: rotate(-12deg); }
-    8%, 16% { transform: rotate(10deg); }
+@keyframes wedding-bot-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
 }
-@keyframes wedding-bot-blink {
-    0%, 95%, 100% { transform: scaleY(1); }
-    97.5% { transform: scaleY(.1); }
+@keyframes wedding-bot-tilt {
+    0%, 24%, 100% { transform: rotate(0deg); }
+    5%, 13% { transform: rotate(-2.5deg); }
+    9%, 17% { transform: rotate(2deg); }
+}
+@keyframes wedding-bot-wave-frame {
+    0%, 4%, 10%, 16%, 22%, 100% { opacity: 0; }
+    4.1%, 9.9%, 16.1%, 21.9% { opacity: 1; }
+}
+@keyframes wedding-bot-blink-frame {
+    0%, 94%, 98%, 100% { opacity: 0; }
+    94.1%, 97.9% { opacity: 1; }
+}
+@keyframes wedding-bot-halo {
+    0%, 100% { opacity: .35; transform: scale(1); }
+    50% { opacity: .65; transform: scale(1.08); }
 }
