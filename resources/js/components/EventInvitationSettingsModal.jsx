@@ -149,9 +149,21 @@ const SPOTIFY_PLAYLIST_PRESETS = [
 
 export default function EventInvitationSettingsModal({ event, onClose, onUpdated }) {
     const [activeTab, setActiveTab] = useState('styles'); // Default to styles!
+    const contentRef = useRef(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
     const [successMessage, setSuccessMessage] = useState(null);
+
+    // Lock page scroll while modal is open and reset content scroll on section change
+    useEffect(() => {
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = prev; };
+    }, []);
+
+    useEffect(() => {
+        contentRef.current?.scrollTo({ top: 0 });
+    }, [activeTab]);
 
     // Invitation Styles & AI Theme State
     const defaultStyles = THEME_PRESETS[0];
@@ -578,121 +590,203 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
 
     const spotifyEmbedUrl = getSpotifyEmbedUrl(spotifyUrl);
 
+    const tabs = [
+        {
+            id: 'styles',
+            label: 'Estilo & Diseño',
+            shortLabel: 'Diseño',
+            desc: 'Temas, colores, tipografías e IA',
+            icon: Palette,
+            iconColor: 'text-pink-400',
+            configured: Boolean(invitationStyles?.preset || invitationStyles?.id),
+        },
+        {
+            id: 'spotify',
+            label: 'Música & Entrada',
+            shortLabel: 'Música',
+            desc: 'Sobre interactivo y Spotify',
+            icon: Music,
+            iconColor: 'text-emerald-400',
+            configured: Boolean(spotifyUrl || backgroundMusicUrl || customAudioUrl),
+        },
+        {
+            id: 'gifts',
+            label: 'Regalos & CBU',
+            shortLabel: 'Regalos',
+            desc: 'Alias, datos bancarios y lista',
+            icon: Gift,
+            iconColor: 'text-rose-400',
+            configured: Boolean(alias || cbu || cvu || (customGifts && customGifts.length > 0)),
+        },
+        {
+            id: 'dress_code',
+            label: 'Dress Code',
+            shortLabel: 'Vestimenta',
+            desc: 'Etiqueta y colores sugeridos',
+            icon: Shirt,
+            iconColor: 'text-indigo-400',
+            configured: Boolean(dressCode),
+        },
+        {
+            id: 'cover',
+            label: 'Foto de Portada',
+            shortLabel: 'Portada',
+            desc: 'Imagen principal y bienvenida',
+            icon: Image,
+            iconColor: 'text-amber-400',
+            configured: Boolean(coverPreview),
+        },
+        {
+            id: 'trivia',
+            label: 'Trivia & Desafío',
+            shortLabel: 'Trivia',
+            desc: 'Preguntas para los invitados',
+            icon: Trophy,
+            iconColor: 'text-amber-300',
+            configured: Boolean(features.trivia !== false),
+        },
+        {
+            id: 'features',
+            label: 'Módulos Activos',
+            shortLabel: 'Módulos',
+            desc: 'Mostrar u ocultar secciones',
+            icon: Sparkles,
+            iconColor: 'text-yellow-400',
+            configured: true,
+        },
+    ];
+    const currentTabObj = tabs.find((t) => t.id === activeTab) || tabs[0];
+    const currentTabIndex = tabs.findIndex((t) => t.id === activeTab);
+
     return (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 font-sans">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl text-white overflow-hidden animate-fade-in">
-                {/* Header */}
-                <div className="p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/60 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-2xl bg-gradient-to-br from-amber-400 via-rose-500 to-amber-600 text-zinc-950 shadow-lg">
-                            <Sparkles className="w-5 h-5 font-black" />
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5 font-sans">
+            <div className="bg-[#141012] border border-amber-200/15 rounded-3xl w-full max-w-5xl h-[92vh] sm:h-[88vh] max-h-[860px] flex flex-col shadow-2xl text-white overflow-hidden animate-fade-in">
+                {/* Editorial Header */}
+                <div className="relative px-5 sm:px-6 py-4 border-b border-amber-200/15 flex items-center justify-between gap-4 bg-gradient-to-r from-[#2B1820] via-[#1B1015] to-[#141012] shrink-0 overflow-hidden">
+                    <div className="pointer-events-none absolute -top-16 -left-16 w-48 h-48 rounded-full bg-rose-500/15 blur-3xl" />
+                    <div className="relative z-10 flex items-center gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#F3D299] via-[#E8B872] to-[#E5989B] text-[#1B1015] flex items-center justify-center shadow-lg shrink-0">
+                            <Sparkles className="w-5 h-5" />
                         </div>
-                        <div>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                                Configuración Interactiva
+                        <div className="min-w-0">
+                            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-200/85 block">
+                                Configuración de Invitación Digital
                             </span>
-                            <h3 className="text-lg font-black text-white">
-                                Invitación Digital, Spotify y Regalos
+                            <h3 className="font-serif-luxury text-lg sm:text-xl font-semibold text-white truncate leading-tight">
+                                {event?.couple_names || event?.title || 'Invitación Digital, Spotify y Regalos'}
                             </h3>
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                        className="relative z-10 p-2 rounded-xl text-stone-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                        aria-label="Cerrar"
                     >
                         <X className="w-5 h-5" />
                     </button>
                 </div>
 
-                {/* Tabs */}
-                <div className="flex border-b border-zinc-800 bg-zinc-950/80 px-4 sm:px-6 gap-2 overflow-x-auto select-none shrink-0 min-h-[48px] items-center">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('styles')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                            activeTab === 'styles' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Palette className="w-4 h-4 text-pink-400" />
-                        Estilo & Diseño (IA)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('spotify')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                            activeTab === 'spotify' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Music className="w-4 h-4 text-emerald-400" />
-                        Música & Entrada
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('gifts')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                            activeTab === 'gifts' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Gift className="w-4 h-4 text-rose-400" />
-                        Regalos & CBU
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('dress_code')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                            activeTab === 'dress_code' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Shirt className="w-4 h-4 text-indigo-400" />
-                        Dress Code
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('cover')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                            activeTab === 'cover' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Image className="w-4 h-4 text-amber-400" />
-                        Foto de Portada
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('trivia')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                            activeTab === 'trivia' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Trophy className="w-4 h-4 text-amber-400" />
-                        Trivia & Desafío
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('features')}
-                        className={`py-3 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                            activeTab === 'features' ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                        }`}
-                    >
-                        <Sparkles className="w-4 h-4 text-yellow-400" />
-                        Módulos Activos
-                    </button>
+                {/* Mobile / Compact Wrapping Sub-menu (all sections visible, zero horizontal cut-off) */}
+                <div className="md:hidden shrink-0 border-b border-zinc-800/90 bg-[#0E0A0C] px-3 py-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                        {tabs.map((tab) => {
+                            const Icon = tab.icon;
+                            const isActive = activeTab === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(tab.id)}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer ${
+                                        isActive
+                                            ? 'bg-amber-400/15 border-amber-400/50 text-amber-200 shadow-sm'
+                                            : 'bg-zinc-900/70 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                                    }`}
+                                >
+                                    <Icon className={`w-3.5 h-3.5 shrink-0 ${tab.iconColor}`} />
+                                    <span>{tab.shortLabel}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
-                {/* Content */}
-                <div className="p-6 overflow-y-auto flex-1 min-h-0 space-y-5">
-                    {error && (
-                        <div className="p-3.5 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-2">
-                            <AlertCircle className="w-4 h-4 shrink-0" />
-                            <span>{error}</span>
+                {/* Body: Left Vertical Sidebar (Desktop) + Clean Scrollable Right Content */}
+                <div className="flex-1 min-h-0 flex overflow-hidden">
+                    {/* Desktop Left Navigation Sidebar */}
+                    <aside className="hidden md:flex md:flex-col w-60 lg:w-64 shrink-0 border-r border-zinc-800/90 bg-[#0E0A0C]/95 p-3 gap-1 overflow-y-auto modal-scroll select-none">
+                        <div className="px-2.5 pt-1 pb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500">
+                            Secciones ({tabs.length})
                         </div>
-                    )}
+                        {tabs.map((tab) => {
+                            const Icon = tab.icon;
+                            const isActive = activeTab === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(tab.id)}
+                                    className={`w-full text-left px-3 py-2.5 rounded-2xl border transition-all flex items-center gap-3 cursor-pointer ${
+                                        isActive
+                                            ? 'bg-gradient-to-r from-amber-400/15 via-rose-500/10 to-transparent border-amber-400/40 text-white shadow-sm'
+                                            : 'bg-transparent border-transparent text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-200'
+                                    }`}
+                                >
+                                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+                                        isActive
+                                            ? 'bg-zinc-900/90 border-amber-300/30'
+                                            : 'bg-zinc-900/60 border-zinc-800/80'
+                                    }`}>
+                                        <Icon className={`w-4 h-4 ${tab.iconColor}`} />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-1.5">
+                                            <span className={`text-xs font-bold truncate ${isActive ? 'text-amber-100' : ''}`}>
+                                                {tab.label}
+                                            </span>
+                                            {tab.configured && (
+                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-amber-300' : 'bg-emerald-400/70'}`} />
+                                            )}
+                                        </div>
+                                        <span className="block text-[10px] text-zinc-500 truncate mt-0.5">
+                                            {tab.desc}
+                                        </span>
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </aside>
 
-                    {successMessage && (
-                        <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-2">
-                            <Check className="w-4 h-4 shrink-0" />
-                            <span>{successMessage}</span>
+                    {/* Scrollable Right Content Area */}
+                    <div
+                        ref={contentRef}
+                        className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain modal-scroll px-5 sm:px-7 py-5 sm:py-6 pb-10 space-y-5"
+                    >
+                        {/* Active Section Header */}
+                        <div className="pb-3.5 border-b border-zinc-800/80 flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
+                                <currentTabObj.icon className={`w-4 h-4 ${currentTabObj.iconColor}`} />
+                            </div>
+                            <div className="min-w-0">
+                                <h4 className="text-sm font-bold text-white leading-tight">{currentTabObj.label}</h4>
+                                <p className="text-[11px] text-zinc-400">{currentTabObj.desc}</p>
+                            </div>
                         </div>
-                    )}
+
+                        {error && (
+                            <div className="p-3.5 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-2">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                <span>{error}</span>
+                            </div>
+                        )}
+
+                        {successMessage && (
+                            <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-2">
+                                <Check className="w-4 h-4 shrink-0" />
+                                <span>{successMessage}</span>
+                            </div>
+                        )}
 
                     {/* STYLES & AI THEME TAB */}
                     {activeTab === 'styles' && (
@@ -1968,26 +2062,49 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                             </div>
                         </div>
                     )}
+                    </div>
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="p-5 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-950/60 shrink-0">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-5 py-2.5 rounded-xl text-xs font-bold text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors"
-                    >
-                        Cancelar
-                    </button>
-                    <button
-                        type="button"
-                        disabled={saving}
-                        onClick={handleSave}
-                        className="px-6 py-2.5 bg-gradient-to-r from-amber-500 via-rose-500 to-amber-500 hover:opacity-95 text-zinc-950 font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-amber-500/20 active:scale-95 disabled:opacity-50 flex items-center gap-2"
-                    >
-                        <Save className="w-4 h-4 text-zinc-950" />
-                        <span>{saving ? 'Guardando...' : 'Guardar Cambios'}</span>
-                    </button>
+                <div className="px-5 sm:px-6 py-4 border-t border-zinc-800/90 flex items-center justify-between gap-3 bg-[#0E0A0C]/95 shrink-0">
+                    <div className="hidden sm:flex items-center gap-2 text-[11px] text-zinc-400">
+                        <span>Sección <strong className="text-zinc-200">{currentTabIndex + 1}</strong> de {tabs.length}</span>
+                        <span className="text-zinc-700">·</span>
+                        <button
+                            type="button"
+                            disabled={currentTabIndex <= 0}
+                            onClick={() => setActiveTab(tabs[currentTabIndex - 1].id)}
+                            className="px-2.5 py-1 rounded-lg border border-zinc-800 hover:border-zinc-700 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                            Anterior
+                        </button>
+                        <button
+                            type="button"
+                            disabled={currentTabIndex >= tabs.length - 1}
+                            onClick={() => setActiveTab(tabs[currentTabIndex + 1].id)}
+                            className="px-2.5 py-1 rounded-lg border border-zinc-800 hover:border-zinc-700 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                            Siguiente
+                        </button>
+                    </div>
+                    <div className="flex items-center gap-2.5 ml-auto">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-4 py-2.5 rounded-xl text-xs font-semibold text-zinc-300 hover:text-white hover:bg-zinc-800/90 border border-zinc-800 transition-colors cursor-pointer"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            disabled={saving}
+                            onClick={handleSave}
+                            className="px-5 py-2.5 bg-gradient-to-r from-[#F3D299] via-[#E8B872] to-[#E5989B] hover:brightness-105 text-[#1B1015] font-bold text-xs rounded-xl transition-all shadow-lg shadow-black/30 active:scale-[0.98] disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+                        >
+                            <Save className="w-4 h-4" />
+                            <span>{saving ? 'Guardando...' : 'Guardar Cambios'}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
