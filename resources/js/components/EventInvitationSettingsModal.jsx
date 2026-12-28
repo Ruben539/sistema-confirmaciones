@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
     X, Music, Gift, Shirt, Image, Sparkles, Check, Plus, Trash2, Upload, 
     AlertCircle, Save, ExternalLink, Volume2, Play, Disc, FileAudio,
@@ -658,8 +659,8 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
     const currentTabObj = tabs.find((t) => t.id === activeTab) || tabs[0];
     const currentTabIndex = tabs.findIndex((t) => t.id === activeTab);
 
-    return (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5 font-sans">
+    return createPortal(
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5 font-sans">
             <div className="bg-[#141012] border border-amber-200/15 rounded-3xl w-full max-w-5xl h-[92vh] sm:h-[88vh] max-h-[860px] flex flex-col shadow-2xl text-white overflow-hidden animate-fade-in">
                 {/* Editorial Header */}
                 <div className="relative px-5 sm:px-6 py-4 border-b border-amber-200/15 flex items-center justify-between gap-4 bg-gradient-to-r from-[#2B1820] via-[#1B1015] to-[#141012] shrink-0 overflow-hidden">
@@ -2107,6 +2108,7 @@ export default function EventInvitationSettingsModal({ event, onClose, onUpdated
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }
