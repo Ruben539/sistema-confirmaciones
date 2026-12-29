@@ -701,8 +701,9 @@ class EventController extends Controller
 
     public function deleteDedication($id, $dedicationId)
     {
-        $this->authorizeEvent(Event::findOrFail($id));
-        $dedication = \App\Models\EventDedication::where('event_id', $id)->findOrFail($dedicationId);
+        $event = is_numeric($id) ? Event::findOrFail($id) : Event::findByPublicCodeOrFail((string) $id);
+        $this->authorizeEvent($event);
+        $dedication = \App\Models\EventDedication::where('event_id', $event->id)->findOrFail($dedicationId);
         $driveFileId = \App\Services\GoogleDriveService::fileIdFromUrl($dedication->media_path);
         if ($driveFileId) {
             // Remove it from Drive too: otherwise the file stays reachable by its public link

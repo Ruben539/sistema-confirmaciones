@@ -4,7 +4,7 @@ import {
     Sun, Moon, Music, Disc, Gift, Copy, Check, ExternalLink, Camera, Film, Navigation, 
     Share2, Compass, Clock, Shirt, MessageSquare, Play, Pause, Volume2, VolumeX, Upload, 
     ChevronRight, Mail, MailOpen, Search, Loader2, Maximize2, Minimize2, ChevronDown,
-    Download, Car, Trophy, Award, HelpCircle, Layout, IdCard, Users
+    Download, Car, Trophy, Award, HelpCircle, Layout, IdCard, Users, Trash2
 } from 'lucide-react';
 import { apiFetch } from '../api';
 import { buildThemeStyle, isAdvancedDesign, useInvitationFonts, formatInvitationDate, hexToRgba, getDefaultTrivia } from '../invitationTheme';
@@ -100,6 +100,9 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
     const dedicationVideoCameraRef = useRef(null);
     const dedicationGalleryRef = useRef(null);
 
+    const [isAdmin, setIsAdmin] = useState(false);
+    const [deletingDedicationId, setDeletingDedicationId] = useState(null);
+
     const toggleTheme = () => {
         const isDark = document.documentElement.classList.toggle('dark');
         localStorage.setItem('theme', isDark ? 'dark' : 'light');
@@ -108,6 +111,45 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
     useEffect(() => {
         fetchRsvp();
     }, [token, eventId]);
+
+    useEffect(() => {
+        if (demo) return;
+        let cancelled = false;
+        apiFetch('/api/auth/user')
+            .then(({ ok, json }) => {
+                if (!cancelled && ok && json?.authenticated && json?.user?.role === 'admin') {
+                    setIsAdmin(true);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [demo]);
+
+    const handleDeleteDedication = async (item) => {
+        if (!isAdmin || !event?.public_code || deletingDedicationId) return;
+        if (!window.confirm(`¿Eliminar esta ${item.type === 'video' ? 'video' : item.type === 'photo' ? 'foto' : 'dedicatoria'} de ${item.author_name || 'invitado'}?`)) {
+            return;
+        }
+        setDeletingDedicationId(item.id);
+        try {
+            const { ok, json } = await apiFetch(`/api/events/${event.public_code}/dedications/${item.id}`, {
+                method: 'DELETE',
+            });
+            if (ok) {
+                setData((prev) => prev ? {
+                    ...prev,
+                    dedications: (prev.dedications || []).filter((d) => d.id !== item.id),
+                } : prev);
+            } else {
+                alert(json?.message || 'No se pudo eliminar la dedicatoria.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Error de conexión al intentar eliminar.');
+        } finally {
+            setDeletingDedicationId(null);
+        }
+    };
 
     const fetchRsvp = async () => {
         try {
@@ -2826,6 +2868,11 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                                 <p className="text-xs text-stone-500 dark:text-stone-400">
                                     Fotos y videos cortos que se proyectan durante la fiesta.
                                 </p>
+                                {isAdmin && (
+                                    <span className="inline-flex items-center gap-1.5 mt-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-600 dark:text-rose-300">
+                                        <Trash2 className="w-3 h-3" /> Modo Admin: podés eliminar fotos o dedicatorias de prueba
+                                    </span>
+                                )}
                             </div>
 
                             <button
@@ -2847,11 +2894,26 @@ export default function GuestRsvp({ token, eventId, isPublic = false, demo = nul
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                                {dedications.slice(0, 9).map((item) => (
+                                {(isAdmin ? dedications : dedications.slice(0, 9)).map((item) => (
                                     <div
                                         key={item.id}
-                                        className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3 bg-zinc-50 dark:bg-zinc-800/40 space-y-2 shadow-sm"
+                                        className="relative rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3 bg-zinc-50 dark:bg-zinc-800/40 space-y-2 shadow-sm group"
                                     >
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                disabled={deletingDedicationId === item.id}
+                                                onClick={() => handleDeleteDedication(item)}
+                                                title="Eliminar foto / dedicatoria (solo Admin)"
+                                                className="absolute top-2 right-2 z-10 p-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-700 text-white shadow-md backdrop-blur-sm transition-all disabled:opacity-50 cursor-pointer"
+                                            >
+                                                {deletingDedicationId === item.id ? (
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                ) : (
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                )}
+                                            </button>
+                                        )}
                                         {item.type === 'video' ? (
                                             <div className="rounded-xl overflow-hidden aspect-video bg-black flex items-center justify-center">
                                                 <video src={item.media_url} controls className="w-full h-full object-cover" />

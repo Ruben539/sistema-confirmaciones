@@ -171,4 +171,29 @@ class DigitalInvitationRsvpTest extends TestCase
         $this->assertSame('Vegetariano', $guest->fresh()->dietary_restrictions);
         \Illuminate\Support\Facades\Http::assertNothingSent();
     }
+
+    public function test_admin_can_delete_dedication_using_public_code_while_guest_cannot(): void
+    {
+        [$event] = $this->makeEventAndGuest(true);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $dedication = \App\Models\EventDedication::create([
+            'event_id' => $event->id,
+            'author_name' => 'Foto de prueba',
+            'type' => 'text',
+            'message' => 'Prueba',
+            'is_approved' => true,
+        ]);
+
+        // Unauthenticated visitor cannot delete
+        $this->deleteJson("/api/events/{$event->public_code}/dedications/{$dedication->id}")
+            ->assertStatus(401);
+
+        // Authenticated admin can delete via public_code
+        $this->actingAs($admin)
+            ->deleteJson("/api/events/{$event->public_code}/dedications/{$dedication->id}")
+            ->assertOk();
+
+        $this->assertNull(\App\Models\EventDedication::find($dedication->id));
+    }
 }
